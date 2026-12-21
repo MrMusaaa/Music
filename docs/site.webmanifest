@@ -1,0 +1,20 @@
+{
+  "name": "YT Music",
+  "short_name": "YT Music",
+  "description": "Reklam engelleme ve kesintisiz arka plan oynatma destekli Android YouTube Music uygulaması.",
+  "icons": [
+    {
+      "src": "favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#030303",
+  "background_color": "#030303",
+  "display": "standalone"
+}
