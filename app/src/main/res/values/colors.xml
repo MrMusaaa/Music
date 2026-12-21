@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ytm_red">#FFFF0000</color>
+    <color name="ytm_black">#FF030303</color>
+    <color name="ytm_surface">#FF141414</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

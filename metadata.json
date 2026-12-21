@@ -1,0 +1,6 @@
+{
+  "name": "YT Music",
+  "description": "Reklam engelleme ve kesintisiz arka plan oynatma destekli YouTube Music oynatıcısı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

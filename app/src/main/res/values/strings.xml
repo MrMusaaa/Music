@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">YT Music</string>
+    <string name="settings_content_description">Ayarlar</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="setting_ad_block_title">Reklam Engelleyici</string>
+    <string name="setting_ad_block_desc">Ses ve görüntü reklamlarını, tanıtım pencerelerini engeller</string>
+    <string name="setting_background_playback_title">Arka Planda Oynatma</string>
+    <string name="setting_background_playback_desc">Ekran kapalıyken veya başka uygulamadayken oynatmayı sürdürür</string>
+    <string name="setting_reload_page">Sayfayı Yenile</string>
+    <string name="setting_clear_data">Önbellek ve Oturum Verilerini Temizle</string>
+    <string name="clear_data_dialog_title">Verileri Temizle</string>
+    <string name="clear_data_dialog_message">Önbellek, çerezler ve oturum verileri silinecek. Google hesabınıza yeniden giriş yapmanız gerekebilir.</string>
+    <string name="clear_data_confirm">Temizle</string>
+    <string name="clear_data_cancel">İptal</string>
+    <string name="notification_channel_name">Müzik Oynatma</string>
+    <string name="notification_channel_desc">Arka planda müzik oynatma ve kilit ekranı kontrolleri</string>
+    <string name="action_previous">Önceki</string>
+    <string name="action_play">Oynat</string>
+    <string name="action_pause">Duraklat</string>
+    <string name="action_next">Sonraki</string>
+    <string name="action_close">Kapat</string>
+    <string name="default_track_title">YT Music</string>
+    <string name="default_track_artist">Çalmaya hazır</string>
+    <string name="splash_logo_desc">YT Music logosu</string>
+    <string name="offline_title">Bağlantı yok</string>
+    <string name="offline_desc">İnternet bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="retry">Tekrar Dene</string>
+    <string name="settings_sheet_badge">Sürüm 1.0</string>
+</resources>
