@@ -323,10 +323,16 @@ object AdBlocker {
                 dismissIdlePopups();
               }
 
+              var sweepScheduled = false;
               var observer = new MutationObserver(function() {
-                if (window.__ytmAdBlockEnabled) {
-                  runAdSweep();
-                }
+                if (!window.__ytmAdBlockEnabled || sweepScheduled) return;
+                sweepScheduled = true;
+                setTimeout(function() {
+                  sweepScheduled = false;
+                  if (window.__ytmAdBlockEnabled) {
+                    runAdSweep();
+                  }
+                }, 200);
               });
 
               function attachObserver() {

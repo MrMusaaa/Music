@@ -35,7 +35,7 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Minimum Android** | Android 7.0 (`API 24`) |
 | **Dosya Boyutu** | ~24 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `c7c5840c0af6f540e41736dc659e10ee2d1eee264d59862061e0a42a24c40ddc` |
+| **SHA-256** | `f05a4e16c39c71cf37a983abe4b585b52452168a71c13c0e37646f2b64d78c8a` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 

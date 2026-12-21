@@ -49,7 +49,7 @@ class BackgroundWebView @JvmOverloads constructor(
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            javaScriptCanOpenWindowsAutomatically = false
+            javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
 
             // Keep default Android mobile UA; only remove "; wv" and "Version/X.X".

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebView
@@ -31,9 +32,23 @@ object UrlInterceptor {
         "ytmusic",
     )
 
+    private val GOOGLE_AUTH_PACKAGES = setOf(
+        "com.google.android.gms",
+        "com.google.android.googlequicksearchbox",
+        "com.google.android.apps.auth",
+        "com.google.android.apps.authenticator2",
+    )
+
+    private val GOOGLE_AUTH_SCHEMES = setOf(
+        "fido",
+        "googleauth",
+        "google.accounts",
+    )
+
     /**
-     * Intercepts external app redirects so music.youtube.com, accounts.google.com,
-     * youtube.com, and youtu.be always stay inside the app WebView.
+     * Keeps music.youtube.com, accounts.google.com, youtube.com, and youtu.be inside the WebView.
+     * Blocks official YouTube/YT Music/Play Store redirects while allowing Google Play Services /
+     * Google App authentication intents (2FA, device prompts, passkeys) to open natively.
      *
      * @return true if the navigation was handled/blocked, false to let WebView load the URL.
      */
@@ -49,7 +64,6 @@ object UrlInterceptor {
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return true
 
         if (scheme == "http" || scheme == "https") {
-            // Keep YouTube Music, YouTube, youtu.be, Google accounts, and web pages inside WebView.
             return false
         }
 
@@ -57,17 +71,60 @@ object UrlInterceptor {
             return false
         }
 
+        if (scheme in GOOGLE_AUTH_SCHEMES) {
+            return launchExternalAuthIntent(view, Intent(Intent.ACTION_VIEW, uri))
+        }
+
         if (scheme in BLOCKED_SCHEMES) {
+            if (scheme == "intent" && tryLaunchGoogleAuthIntent(view, rawUrl)) {
+                return true
+            }
             val fallbackWebUrl = resolveWebFallback(rawUrl, uri, scheme)
             if (fallbackWebUrl != null) {
                 view.loadUrl(fallbackWebUrl)
             }
-            // Never launch official YouTube/YT Music app, Play Store, or Chrome.
             return true
         }
 
-        // Block any other unknown app-scheme redirects from pulling the user out of the player.
         return true
+    }
+
+    private fun tryLaunchGoogleAuthIntent(view: WebView, rawUrl: String): Boolean {
+        val intent = try {
+            Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
+        } catch (_: URISyntaxException) {
+            return false
+        }
+
+        val targetPackage = intent.`package`?.lowercase(Locale.ROOT)
+        val dataHost = intent.data?.host?.lowercase(Locale.ROOT)
+        val isGoogleAuthPackage = targetPackage != null && targetPackage in GOOGLE_AUTH_PACKAGES
+        val isGoogleAuthData = dataHost != null && (
+            dataHost.endsWith("accounts.google.com") ||
+                dataHost.contains("googleauth")
+            )
+
+        if (!isGoogleAuthPackage && !isGoogleAuthData) {
+            return false
+        }
+
+        // Harden intent before handing off to Google app / Play Services.
+        intent.addCategory(Intent.CATEGORY_BROWSABLE)
+        intent.component = null
+        intent.selector = null
+        return launchExternalAuthIntent(view, intent)
+    }
+
+    private fun launchExternalAuthIntent(view: WebView, intent: Intent): Boolean {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            view.context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun resolveWebFallback(rawUrl: String, uri: Uri, scheme: String): String? {
@@ -75,7 +132,6 @@ object UrlInterceptor {
             "intent" -> parseIntentFallback(rawUrl)
             "vnd.youtube", "vnd.youtube.music", "youtube", "ytmusic" -> parseYouTubeScheme(uri)
             "market" -> {
-                // Only redirect back to YouTube Music if it tries to push the YouTube Music app listing.
                 if (rawUrl.contains("youtube.music", ignoreCase = true)) {
                     HOME_URL
                 } else {
@@ -136,7 +192,6 @@ object UrlInterceptor {
             return "$HOME_URL/$schemeSpecific"
         }
 
-        // Handle vnd.youtube://VIDEO_ID format
         val cleanId = schemeSpecific.substringBefore('?').substringBefore('/')
         if (cleanId.matches(Regex("^[A-Za-z0-9_-]{11}$"))) {
             return "$HOME_URL/watch?v=$cleanId"

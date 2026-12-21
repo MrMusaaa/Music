@@ -12,8 +12,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
@@ -39,54 +37,20 @@ class MusicService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var notificationManager: NotificationManager
-    private lateinit var audioManager: AudioManager
     private lateinit var mediaSession: MediaSessionCompat
     private var wakeLock: PowerManager.WakeLock? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
 
     private var noisyReceiverRegistered = false
     private var isForegroundStarted = false
-    private var hasAudioFocus = false
-    private var resumeOnFocusGain = false
 
     private var currentMetadata = TrackMetadata()
     private var cachedArtworkUrl: String = ""
     private var cachedArtworkBitmap: Bitmap? = null
     private var artworkJob: Job? = null
 
-    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                resumeOnFocusGain = false
-                hasAudioFocus = false
-                if (currentMetadata.isPlaying) {
-                    MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
-                    updatePlaybackStateOnly(false)
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (currentMetadata.isPlaying) {
-                    resumeOnFocusGain = true
-                    MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
-                    updatePlaybackStateOnly(false)
-                }
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                if (resumeOnFocusGain && AppPrefs.backgroundPlaybackEnabled) {
-                    resumeOnFocusGain = false
-                    MediaPlaybackHub.dispatch(MediaCommand.PLAY)
-                    updatePlaybackStateOnly(true)
-                }
-            }
-        }
-    }
-
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                resumeOnFocusGain = false
                 if (currentMetadata.isPlaying) {
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
@@ -100,7 +64,6 @@ class MusicService : Service() {
         isRunning = true
         AppPrefs.init(this)
         notificationManager = getSystemService(NotificationManager::class.java)
-        audioManager = getSystemService(AudioManager::class.java)
         createNotificationChannel()
 
         val powerManager = getSystemService(PowerManager::class.java)
@@ -114,13 +77,11 @@ class MusicService : Service() {
         mediaSession = MediaSessionCompat(this, "YTMusicMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    requestAudioFocusIfNeeded()
                     MediaPlaybackHub.dispatch(MediaCommand.PLAY)
                     updatePlaybackStateOnly(true)
                 }
 
                 override fun onPause() {
-                    resumeOnFocusGain = false
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
                 }
@@ -152,11 +113,9 @@ class MusicService : Service() {
             ACTION_PLAY_PAUSE -> {
                 ensureForeground()
                 if (currentMetadata.isPlaying) {
-                    resumeOnFocusGain = false
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
                 } else {
-                    requestAudioFocusIfNeeded()
                     MediaPlaybackHub.dispatch(MediaCommand.PLAY)
                     updatePlaybackStateOnly(true)
                 }
@@ -170,7 +129,6 @@ class MusicService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_PAUSE_ONLY -> {
-                resumeOnFocusGain = false
                 MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                 updatePlaybackStateOnly(false)
             }
@@ -202,7 +160,6 @@ class MusicService : Service() {
         serviceScope.cancel()
         unregisterNoisyReceiver()
         releaseWakeLock()
-        abandonAudioFocus()
         mediaSession.isActive = false
         mediaSession.release()
         isForegroundStarted = false
@@ -211,17 +168,12 @@ class MusicService : Service() {
     }
 
     private fun handleMetadataUpdate(newMetadata: TrackMetadata) {
-        val wasPlaying = currentMetadata.isPlaying
         currentMetadata = newMetadata
 
         if (newMetadata.isPlaying && AppPrefs.backgroundPlaybackEnabled) {
-            requestAudioFocusIfNeeded()
             acquireWakeLock()
         } else {
             releaseWakeLock()
-            if (!newMetadata.isPlaying && wasPlaying && !resumeOnFocusGain) {
-                abandonAudioFocus()
-            }
         }
 
         val effectiveArtwork = if (newMetadata.artworkUrl == cachedArtworkUrl) cachedArtworkBitmap else null
@@ -446,43 +398,6 @@ class MusicService : Service() {
         }
     }
 
-    private fun requestAudioFocusIfNeeded() {
-        if (hasAudioFocus) return
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(audioFocusChangeListener)
-                .build()
-            audioFocusRequest = request
-            audioManager.requestAudioFocus(request)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                audioFocusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN,
-            )
-        }
-        hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-    }
-
-    private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-            audioFocusRequest = null
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(audioFocusChangeListener)
-        }
-        hasAudioFocus = false
-    }
-
     private fun acquireWakeLock() {
         val lock = wakeLock ?: return
         if (!lock.isHeld) {
@@ -523,12 +438,10 @@ class MusicService : Service() {
     }
 
     private fun shutdownPlaybackAndStop() {
-        resumeOnFocusGain = false
         MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
         currentMetadata = currentMetadata.copy(isPlaying = false)
         MediaPlaybackHub.updateMetadata(currentMetadata)
         releaseWakeLock()
-        abandonAudioFocus()
         mediaSession.isActive = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         isForegroundStarted = false
