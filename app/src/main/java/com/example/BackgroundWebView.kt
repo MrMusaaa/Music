@@ -21,6 +21,7 @@ class BackgroundWebView @JvmOverloads constructor(
     private var adBlockScriptHandler: ScriptHandler? = null
     private var visibilityScriptHandler: ScriptHandler? = null
     private var mediaBridgeScriptHandler: ScriptHandler? = null
+    private var volumeScriptHandler: ScriptHandler? = null
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         if (AppPrefs.backgroundPlaybackEnabled) {
@@ -101,12 +102,40 @@ class BackgroundWebView @JvmOverloads constructor(
                 allowedOrigins,
             )
         }
+
+        volumeScriptHandler?.remove()
+        volumeScriptHandler = WebViewCompat.addDocumentStartJavaScript(
+            this,
+            buildVolumeScaleScript(VolumeBoostManager.htmlVolumeScaleFor(AppPrefs.volumeBoostPercent)),
+            allowedOrigins,
+        )
     }
 
     fun injectFallbackScripts() {
         evaluateJavascript(AdBlocker.buildInjectionScript(AppPrefs.adBlockEnabled), null)
         evaluateJavascript(buildVisibilityOverrideScript(AppPrefs.backgroundPlaybackEnabled), null)
         evaluateJavascript(MediaBridge.OBSERVER_SCRIPT, null)
+        evaluateJavascript(
+            buildVolumeScaleScript(VolumeBoostManager.htmlVolumeScaleFor(AppPrefs.volumeBoostPercent)),
+            null,
+        )
+    }
+
+    fun updateVolumeBoost(percent: Int) {
+        VolumeBoostManager.apply(percent)
+        val scale = VolumeBoostManager.htmlVolumeScaleFor(percent)
+        evaluateJavascript(
+            """
+            (function() {
+              window.__ytmVolumeScale = $scale;
+              if (typeof window.__ytmApplyVolumeScale === 'function') {
+                window.__ytmApplyVolumeScale();
+              }
+            })();
+            """.trimIndent(),
+            null,
+        )
+        syncDocumentStartScripts()
     }
 
     fun updateAdBlockFlag(enabled: Boolean) {
@@ -200,9 +229,40 @@ class BackgroundWebView @JvmOverloads constructor(
         visibilityScriptHandler = null
         mediaBridgeScriptHandler?.remove()
         mediaBridgeScriptHandler = null
+        volumeScriptHandler?.remove()
+        volumeScriptHandler = null
     }
 
     companion object {
+        fun buildVolumeScaleScript(initialScale: Float): String {
+            return """
+                (function() {
+                  window.__ytmVolumeScale = $initialScale;
+                  function applyVolume() {
+                    var target = window.__ytmVolumeScale;
+                    if (typeof target !== 'number' || !isFinite(target)) return;
+                    if (target < 0.5) target = 0.5;
+                    if (target > 1.0) target = 1.0;
+                    var els = document.querySelectorAll('video, audio');
+                    for (var i = 0; i < els.length; i++) {
+                      var el = els[i];
+                      if (!el) continue;
+                      if (Math.abs(el.volume - target) > 0.01) {
+                        try { el.volume = target; } catch (e) {}
+                      }
+                    }
+                  }
+                  window.__ytmApplyVolumeScale = applyVolume;
+                  applyVolume();
+                  if (window.__ytmVolumeHooked) return;
+                  window.__ytmVolumeHooked = true;
+                  document.addEventListener('play', applyVolume, true);
+                  document.addEventListener('loadedmetadata', applyVolume, true);
+                  setInterval(applyVolume, 1500);
+                })();
+            """.trimIndent()
+        }
+
         fun buildVisibilityOverrideScript(enabled: Boolean): String {
             val flag = if (enabled) "true" else "false"
             return """

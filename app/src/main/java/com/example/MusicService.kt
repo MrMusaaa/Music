@@ -63,6 +63,7 @@ class MusicService : Service() {
         super.onCreate()
         isRunning = true
         AppPrefs.init(this)
+        VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
         notificationManager = getSystemService(NotificationManager::class.java)
         createNotificationChannel()
 

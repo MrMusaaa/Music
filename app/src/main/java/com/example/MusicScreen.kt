@@ -34,14 +34,19 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +58,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -75,12 +82,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.YtmGearOverlay
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -92,10 +101,12 @@ fun MusicScreen(
     val context = LocalContext.current
     val adBlockEnabled by AppPrefs.adBlockEnabledFlow.collectAsStateWithLifecycle()
     val bgPlaybackEnabled by AppPrefs.backgroundPlaybackEnabledFlow.collectAsStateWithLifecycle()
+    val volumeBoostPercent by AppPrefs.volumeBoostPercentFlow.collectAsStateWithLifecycle()
 
     var webViewRef by remember { mutableStateOf<BackgroundWebView?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showGoogleSignInDialog by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
     var isOfflineError by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
@@ -103,7 +114,6 @@ fun MusicScreen(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Guarantee the brief launch splash never blocks the screen indefinitely on slow networks.
     LaunchedEffect(Unit) {
         delay(1600L)
         showSplash = false
@@ -129,6 +139,7 @@ fun MusicScreen(
 
     BackHandler(enabled = true) {
         when {
+            showGoogleSignInDialog -> showGoogleSignInDialog = false
             showClearDialog -> showClearDialog = false
             showSettingsSheet -> showSettingsSheet = false
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
@@ -257,7 +268,6 @@ fun MusicScreen(
             },
         )
 
-        // Subtle loading indicator at the very top while loading.
         if (isPageLoading && loadProgress in 1..99 && !showSplash) {
             LinearProgressIndicator(
                 progress = { loadProgress / 100f },
@@ -270,7 +280,6 @@ fun MusicScreen(
             )
         }
 
-        // Minimal offline retry state if main frame fails.
         AnimatedVisibility(
             visible = isOfflineError,
             enter = fadeIn(tween(220)),
@@ -290,7 +299,6 @@ fun MusicScreen(
             )
         }
 
-        // Unobtrusive top-right semi-transparent settings icon (48.dp touch target).
         IconButton(
             onClick = { showSettingsSheet = true },
             modifier = Modifier
@@ -314,7 +322,6 @@ fun MusicScreen(
             }
         }
 
-        // Brief launch splash matching #030303 theme with the red-white vector logo.
         AnimatedVisibility(
             visible = showSplash,
             enter = fadeIn(tween(0)),
@@ -347,6 +354,7 @@ fun MusicScreen(
             SettingsSheetContent(
                 adBlockEnabled = adBlockEnabled,
                 backgroundPlaybackEnabled = bgPlaybackEnabled,
+                volumeBoostPercent = volumeBoostPercent,
                 onAdBlockToggle = { enabled ->
                     AppPrefs.setAdBlockEnabled(context, enabled)
                     webViewRef?.let { wv ->
@@ -364,6 +372,14 @@ fun MusicScreen(
                         MusicService.stop(context)
                     }
                 },
+                onVolumeBoostChange = { percent ->
+                    AppPrefs.setVolumeBoostPercent(context, percent)
+                    webViewRef?.updateVolumeBoost(percent)
+                    VolumeBoostManager.apply(percent)
+                },
+                onRequestGoogleSignIn = {
+                    showGoogleSignInDialog = true
+                },
                 onReloadPage = {
                     showSettingsSheet = false
                     isOfflineError = false
@@ -374,6 +390,57 @@ fun MusicScreen(
                 },
             )
         }
+    }
+
+    if (showGoogleSignInDialog) {
+        AlertDialog(
+            onDismissRequest = { showGoogleSignInDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = {
+                Text(
+                    text = stringResource(R.string.google_sign_in_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.google_sign_in_dialog_message),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showGoogleSignInDialog = false
+                        showSettingsSheet = false
+                        GoogleSignInHelper.openChromeAccountPicker(context)
+                    },
+                    modifier = Modifier.testTag("google_signin_chrome_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.google_sign_in_chrome),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showGoogleSignInDialog = false
+                        showSettingsSheet = false
+                        GoogleSignInHelper.openInAppGoogleSignIn(webViewRef)
+                    },
+                    modifier = Modifier.testTag("google_signin_inapp_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.google_sign_in_in_app),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            },
+        )
     }
 
     if (showClearDialog) {
@@ -432,14 +499,18 @@ fun MusicScreen(
 private fun SettingsSheetContent(
     adBlockEnabled: Boolean,
     backgroundPlaybackEnabled: Boolean,
+    volumeBoostPercent: Int,
     onAdBlockToggle: (Boolean) -> Unit,
     onBackgroundPlaybackToggle: (Boolean) -> Unit,
+    onVolumeBoostChange: (Int) -> Unit,
+    onRequestGoogleSignIn: () -> Unit,
     onReloadPage: () -> Unit,
     onRequestClearData: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
     ) {
@@ -499,7 +570,24 @@ private fun SettingsSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        VolumeBoostSection(
+            percent = volumeBoostPercent,
+            onPercentChange = onVolumeBoostChange,
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        SettingsActionRow(
+            icon = Icons.AutoMirrored.Rounded.Login,
+            title = stringResource(R.string.setting_google_sign_in),
+            tint = MaterialTheme.colorScheme.onSurface,
+            testTag = "google_sign_in_button",
+            onClick = onRequestGoogleSignIn,
+        )
 
         SettingsActionRow(
             icon = Icons.Rounded.Refresh,
@@ -516,6 +604,134 @@ private fun SettingsSheetContent(
             testTag = "clear_data_button",
             onClick = onRequestClearData,
         )
+    }
+}
+
+@Composable
+private fun VolumeBoostSection(
+    percent: Int,
+    onPercentChange: (Int) -> Unit,
+) {
+    val labelText = when {
+        percent > 0 -> "+%$percent"
+        percent < 0 -> "-%${-percent}"
+        else -> "%0"
+    }
+    val volumeIcon = if (percent < 0) Icons.Rounded.VolumeDown else Icons.Rounded.VolumeUp
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = volumeIcon,
+                contentDescription = stringResource(R.string.setting_volume_boost_title),
+                tint = if (percent > 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.setting_volume_boost_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.setting_volume_boost_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Surface(
+                color = if (percent > 0) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+                shape = RoundedCornerShape(100.dp),
+            ) {
+                Text(
+                    text = labelText,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (percent > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Slider(
+            value = percent.toFloat(),
+            onValueChange = { raw ->
+                val snapped = (raw / 5f).roundToInt() * 5
+                val clamped = snapped.coerceIn(AppPrefs.MIN_VOLUME_BOOST, AppPrefs.MAX_VOLUME_BOOST)
+                if (clamped != percent) {
+                    onPercentChange(clamped)
+                }
+            },
+            valueRange = AppPrefs.MIN_VOLUME_BOOST.toFloat()..AppPrefs.MAX_VOLUME_BOOST.toFloat(),
+            steps = 19,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("volume_boost_slider"),
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.4f),
+                inactiveTickColor = MaterialTheme.colorScheme.outline,
+            ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.setting_volume_min),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (percent != AppPrefs.DEFAULT_VOLUME_BOOST) {
+                TextButton(
+                    onClick = { onPercentChange(AppPrefs.DEFAULT_VOLUME_BOOST) },
+                    modifier = Modifier.testTag("volume_boost_reset_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setting_volume_reset),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.setting_volume_normal),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.setting_volume_max),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

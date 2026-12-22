@@ -35,7 +35,7 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Minimum Android** | Android 7.0 (`API 24`) |
 | **Dosya Boyutu** | ~24 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `f05a4e16c39c71cf37a983abe4b585b52452168a71c13c0e37646f2b64d78c8a` |
+| **SHA-256** | `7efd816c27d20b1b83486ad9d985a9d136981bf18e5d3c40a7cd0d2051330083` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 
@@ -71,9 +71,11 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 - **Dış Uygulama Engelleyici (`UrlInterceptor.kt`):**
   - `music.youtube.com`, `accounts.google.com`, `youtube.com` ve `youtu.be` bağlantılarını her zaman uygulama içinde tutar.
   - `intent://`, `vnd.youtube://` ve `market://` yönlendirmelerini engeller; web karşılığı varsa uygulama içinde açar.
-- **Minimal Ayarlar Paneli:** Sağ üst köşedeki küçük, yarı saydam dişli ikonuna dokunarak açılan koyu alt panelde yalnızca şunlar yer alır:
+- **Minimal Ayarlar Paneli:** Sağ üst köşedeki küçük, yarı saydam dişli ikonuna dokunarak açılan koyu alt panelde şunlar yer alır:
   - **Reklam Engelleyici** (Açık / Kapalı — varsayılan Açık)
   - **Arka Planda Oynatma** (Açık / Kapalı — varsayılan Açık)
+  - **Ses Seviyesi** (`-%50` ile `+%50` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
+  - **Google ile Giriş Yap** (Koyu temalı Chrome Hesap Seçici veya kalıcı uygulama içi giriş)
   - **Sayfayı Yenile**
   - **Önbellek ve Oturum Verilerini Temizle** (onay diyaloglu)
 

@@ -10,6 +10,11 @@ object AppPrefs {
     private const val PREFS_NAME = "yt_music_prefs"
     private const val KEY_AD_BLOCK = "ad_block_enabled"
     private const val KEY_BG_PLAYBACK = "background_playback_enabled"
+    private const val KEY_VOLUME_BOOST = "volume_boost_percent"
+
+    const val MIN_VOLUME_BOOST = -50
+    const val MAX_VOLUME_BOOST = 50
+    const val DEFAULT_VOLUME_BOOST = 25
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -22,11 +27,18 @@ object AppPrefs {
     var backgroundPlaybackEnabled: Boolean = true
         private set
 
+    @Volatile
+    var volumeBoostPercent: Int = DEFAULT_VOLUME_BOOST
+        private set
+
     private val _adBlockEnabledFlow = MutableStateFlow(true)
     val adBlockEnabledFlow: StateFlow<Boolean> = _adBlockEnabledFlow.asStateFlow()
 
     private val _backgroundPlaybackEnabledFlow = MutableStateFlow(true)
     val backgroundPlaybackEnabledFlow: StateFlow<Boolean> = _backgroundPlaybackEnabledFlow.asStateFlow()
+
+    private val _volumeBoostPercentFlow = MutableStateFlow(DEFAULT_VOLUME_BOOST)
+    val volumeBoostPercentFlow: StateFlow<Int> = _volumeBoostPercentFlow.asStateFlow()
 
     fun init(context: Context) {
         if (prefs != null) return
@@ -36,10 +48,16 @@ object AppPrefs {
             prefs = sp
             val adBlock = sp.getBoolean(KEY_AD_BLOCK, true)
             val bgPlayback = sp.getBoolean(KEY_BG_PLAYBACK, true)
+            val boost = sp.getInt(KEY_VOLUME_BOOST, DEFAULT_VOLUME_BOOST)
+                .coerceIn(MIN_VOLUME_BOOST, MAX_VOLUME_BOOST)
+
             adBlockEnabled = adBlock
             backgroundPlaybackEnabled = bgPlayback
+            volumeBoostPercent = boost
+
             _adBlockEnabledFlow.value = adBlock
             _backgroundPlaybackEnabledFlow.value = bgPlayback
+            _volumeBoostPercentFlow.value = boost
         }
     }
 
@@ -55,5 +73,13 @@ object AppPrefs {
         backgroundPlaybackEnabled = enabled
         _backgroundPlaybackEnabledFlow.value = enabled
         prefs?.edit()?.putBoolean(KEY_BG_PLAYBACK, enabled)?.apply()
+    }
+
+    fun setVolumeBoostPercent(context: Context, percent: Int) {
+        init(context)
+        val clamped = percent.coerceIn(MIN_VOLUME_BOOST, MAX_VOLUME_BOOST)
+        volumeBoostPercent = clamped
+        _volumeBoostPercentFlow.value = clamped
+        prefs?.edit()?.putInt(KEY_VOLUME_BOOST, clamped)?.apply()
     }
 }

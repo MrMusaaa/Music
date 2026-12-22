@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         AppPrefs.init(this)
+        VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
 
         val darkBarColor = Color.parseColor("#030303")
         enableEdgeToEdge(
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
             }
             webView = null
             MusicService.stop(this)
+            VolumeBoostManager.release()
         }
         super.onDestroy()
     }
