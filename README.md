@@ -33,9 +33,9 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Sürüm** | `1.0` (versionCode: `1`) |
 | **Paket Adı** | `com.aistudio.ytmusicplayer.vknmrz` |
 | **Minimum Android** | Android 7.0 (`API 24`) |
-| **Dosya Boyutu** | ~25 MB |
+| **Dosya Boyutu** | ~24 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `34099faebca95830d5826e1d0838389cec6d50f392c1b81b89056936ac2a89d7` |
+| **SHA-256** | `0c431859f2b6aff2324f0a59e3374482bdf6588e8bb8004338c7a015ce437b5d` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 
@@ -75,7 +75,7 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
   - **Reklam Engelleyici** (Açık / Kapalı — varsayılan Açık)
   - **Arka Planda Oynatma** (Açık / Kapalı — varsayılan Açık)
   - **Ses Seviyesi** (`-%50` ile `+%50` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
-  - **Google ile Giriş Yap** (Koyu temalı Chrome Hesap Seçici veya kalıcı uygulama içi giriş)
+  - **Google ile Giriş Yap** (Doğrudan uygulama içi oturum açma — Chrome'a yönlendirmez)
   - **Sayfayı Yenile**
   - **Önbellek ve Oturum Verilerini Temizle** (onay diyaloglu)
 

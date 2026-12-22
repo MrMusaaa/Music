@@ -34,8 +34,6 @@ object UrlInterceptor {
 
     private val GOOGLE_AUTH_PACKAGES = setOf(
         "com.google.android.gms",
-        "com.google.android.googlequicksearchbox",
-        "com.google.android.apps.auth",
         "com.google.android.apps.authenticator2",
     )
 

@@ -106,7 +106,6 @@ fun MusicScreen(
     var webViewRef by remember { mutableStateOf<BackgroundWebView?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
-    var showGoogleSignInDialog by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
     var isOfflineError by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
@@ -139,7 +138,6 @@ fun MusicScreen(
 
     BackHandler(enabled = true) {
         when {
-            showGoogleSignInDialog -> showGoogleSignInDialog = false
             showClearDialog -> showClearDialog = false
             showSettingsSheet -> showSettingsSheet = false
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
@@ -383,7 +381,9 @@ fun MusicScreen(
                     VolumeBoostManager.apply(percent)
                 },
                 onRequestGoogleSignIn = {
-                    showGoogleSignInDialog = true
+                    showSettingsSheet = false
+                    isOfflineError = false
+                    GoogleSignInHelper.openInAppGoogleSignIn(webViewRef)
                 },
                 onReloadPage = {
                     showSettingsSheet = false
@@ -395,57 +395,6 @@ fun MusicScreen(
                 },
             )
         }
-    }
-
-    if (showGoogleSignInDialog) {
-        AlertDialog(
-            onDismissRequest = { showGoogleSignInDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = {
-                Text(
-                    text = stringResource(R.string.google_sign_in_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.google_sign_in_dialog_message),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showGoogleSignInDialog = false
-                        showSettingsSheet = false
-                        GoogleSignInHelper.openInAppGoogleSignIn(webViewRef)
-                    },
-                    modifier = Modifier.testTag("google_signin_inapp_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.google_sign_in_in_app),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showGoogleSignInDialog = false
-                        showSettingsSheet = false
-                        GoogleSignInHelper.openChromeAccountPicker(context)
-                    },
-                    modifier = Modifier.testTag("google_signin_chrome_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.google_sign_in_chrome),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-        )
     }
 
     if (showClearDialog) {

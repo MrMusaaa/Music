@@ -13,10 +13,6 @@
     <string name="setting_volume_max">+%50</string>
     <string name="setting_volume_reset">Varsayılan (+%25)</string>
     <string name="setting_google_sign_in">Google ile Giriş Yap</string>
-    <string name="google_sign_in_dialog_title">Google ile Giriş</string>
-    <string name="google_sign_in_dialog_message">Uygulama içinde giriş, reklam engelleyici geçici olarak devre dışı bırakılarak YouTube Music oturum çerezlerini doğrudan kaydeder. Chrome Hesap Seçici telefonunuzdaki hesapları karanlık temalı sekmede açar ancak Chrome oturumu Android tarafından WebView\'e aktarılmaz.</string>
-    <string name="google_sign_in_chrome">Chrome Hesap Seçici</string>
-    <string name="google_sign_in_in_app">Uygulama İçinde (Önerilen)</string>
     <string name="setting_reload_page">Sayfayı Yenile</string>
     <string name="setting_clear_data">Önbellek ve Oturum Verilerini Temizle</string>
     <string name="clear_data_dialog_title">Verileri Temizle</string>
