@@ -10,7 +10,10 @@ import androidx.browser.customtabs.CustomTabsIntent
 
 object GoogleSignInHelper {
     const val GOOGLE_SIGN_IN_URL =
-        "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com"
+        "https://accounts.google.com/AccountChooser?service=youtube&uilel=3&passive=false&hl=tr&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26hl%3Dtr%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
+
+    const val IN_APP_SIGN_IN_URL =
+        "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=false&hl=tr&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26hl%3Dtr%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 
     /**
      * Opens Google's Account Chooser inside a dark Chrome Custom Tab matching the native
@@ -60,6 +63,6 @@ object GoogleSignInHelper {
      * Opens Google Account Chooser inside the app WebView so session cookies persist for YT Music.
      */
     fun openInAppGoogleSignIn(webView: BackgroundWebView?) {
-        webView?.loadUrl(GOOGLE_SIGN_IN_URL)
+        webView?.loadUrl(IN_APP_SIGN_IN_URL)
     }
 }

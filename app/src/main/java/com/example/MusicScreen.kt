@@ -203,16 +203,21 @@ fun MusicScreen(
                             favicon: Bitmap?,
                         ) {
                             super.onPageStarted(view, url, favicon)
+                            AdBlocker.isAuthFlowActive = UrlInterceptor.isAuthUrl(url)
                             isPageLoading = true
                             isOfflineError = false
-                            (view as? BackgroundWebView)?.injectFallbackScripts()
+                            (view as? BackgroundWebView)?.injectFallbackScripts(url)
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
+                            val inAuth = UrlInterceptor.isAuthUrl(url)
+                            AdBlocker.isAuthFlowActive = inAuth
                             isPageLoading = false
                             showSplash = false
-                            (view as? BackgroundWebView)?.injectFallbackScripts()
+                            if (!inAuth) {
+                                (view as? BackgroundWebView)?.injectFallbackScripts(url)
+                            }
                             CookieManager.getInstance().flush()
                         }
 
@@ -415,12 +420,12 @@ fun MusicScreen(
                     onClick = {
                         showGoogleSignInDialog = false
                         showSettingsSheet = false
-                        GoogleSignInHelper.openChromeAccountPicker(context)
+                        GoogleSignInHelper.openInAppGoogleSignIn(webViewRef)
                     },
-                    modifier = Modifier.testTag("google_signin_chrome_button"),
+                    modifier = Modifier.testTag("google_signin_inapp_button"),
                 ) {
                     Text(
-                        text = stringResource(R.string.google_sign_in_chrome),
+                        text = stringResource(R.string.google_sign_in_in_app),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -430,13 +435,13 @@ fun MusicScreen(
                     onClick = {
                         showGoogleSignInDialog = false
                         showSettingsSheet = false
-                        GoogleSignInHelper.openInAppGoogleSignIn(webViewRef)
+                        GoogleSignInHelper.openChromeAccountPicker(context)
                     },
-                    modifier = Modifier.testTag("google_signin_inapp_button"),
+                    modifier = Modifier.testTag("google_signin_chrome_button"),
                 ) {
                     Text(
-                        text = stringResource(R.string.google_sign_in_in_app),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.google_sign_in_chrome),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },

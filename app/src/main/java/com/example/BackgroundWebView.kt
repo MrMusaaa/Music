@@ -3,6 +3,7 @@ package com.example
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.net.Uri
 import android.util.AttributeSet
 import android.view.View
 import android.webkit.CookieManager
@@ -11,6 +12,7 @@ import android.webkit.WebView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.util.Locale
 
 class BackgroundWebView @JvmOverloads constructor(
     context: Context,
@@ -79,7 +81,9 @@ class BackgroundWebView @JvmOverloads constructor(
             return
         }
 
-        val allowedOrigins = setOf("*")
+        // Strictly scope JS injections to music.youtube.com so accounts.google.com
+        // JSON/Fetch/Visibility APIs and BotGuard checks remain completely untouched.
+        val allowedOrigins = setOf("https://music.youtube.com")
 
         adBlockScriptHandler?.remove()
         adBlockScriptHandler = WebViewCompat.addDocumentStartJavaScript(
@@ -111,7 +115,8 @@ class BackgroundWebView @JvmOverloads constructor(
         )
     }
 
-    fun injectFallbackScripts() {
+    fun injectFallbackScripts(currentUrl: String?) {
+        if (!isMusicOrigin(currentUrl)) return
         evaluateJavascript(AdBlocker.buildInjectionScript(AppPrefs.adBlockEnabled), null)
         evaluateJavascript(buildVisibilityOverrideScript(AppPrefs.backgroundPlaybackEnabled), null)
         evaluateJavascript(MediaBridge.OBSERVER_SCRIPT, null)
@@ -234,6 +239,16 @@ class BackgroundWebView @JvmOverloads constructor(
     }
 
     companion object {
+        fun isMusicOrigin(rawUrl: String?): Boolean {
+            if (rawUrl.isNullOrBlank()) return false
+            val host = try {
+                Uri.parse(rawUrl).host?.lowercase(Locale.ROOT)
+            } catch (_: Exception) {
+                null
+            } ?: return false
+            return host == "music.youtube.com"
+        }
+
         fun buildVolumeScaleScript(initialScale: Float): String {
             return """
                 (function() {

@@ -33,9 +33,9 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Sürüm** | `1.0` (versionCode: `1`) |
 | **Paket Adı** | `com.aistudio.ytmusicplayer.vknmrz` |
 | **Minimum Android** | Android 7.0 (`API 24`) |
-| **Dosya Boyutu** | ~24 MB |
+| **Dosya Boyutu** | ~25 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `7efd816c27d20b1b83486ad9d985a9d136981bf18e5d3c40a7cd0d2051330083` |
+| **SHA-256** | `34099faebca95830d5826e1d0838389cec6d50f392c1b81b89056936ac2a89d7` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 

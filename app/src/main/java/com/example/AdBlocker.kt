@@ -23,8 +23,22 @@ object AdBlocker {
         "/get_midroll_info",
     )
 
+    @Volatile
+    var isAuthFlowActive: Boolean = false
+
+    private val AUTH_HOSTS = setOf(
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "myaccount.google.com",
+        "gds.google.com",
+        "consent.youtube.com",
+        "ogs.google.com",
+        "ssl.gstatic.com",
+        "accounts.gstatic.com",
+    )
+
     fun shouldBlockRequest(url: String?): Boolean {
-        if (!AppPrefs.adBlockEnabled || url.isNullOrBlank()) return false
+        if (!AppPrefs.adBlockEnabled || isAuthFlowActive || url.isNullOrBlank()) return false
 
         val uri = try {
             Uri.parse(url)
@@ -35,6 +49,14 @@ object AdBlocker {
         val host = uri.host?.lowercase(Locale.ROOT) ?: return false
         val pathAndQuery = (uri.encodedPath.orEmpty() + (uri.encodedQuery?.let { "?$it" }.orEmpty()))
             .lowercase(Locale.ROOT)
+
+        // Never interfere with Google Sign-In / account / cookie handshake endpoints.
+        if (AUTH_HOSTS.any { authHost -> host == authHost || host.endsWith(".$authHost") }) {
+            return false
+        }
+        if (pathAndQuery.contains("/signin") || pathAndQuery.contains("/accountchooser") || pathAndQuery.contains("setsid")) {
+            return false
+        }
 
         // Never block googlevideo.com media streams so playback always works.
         if (host == "googlevideo.com" || host.endsWith(".googlevideo.com")) {

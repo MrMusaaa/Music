@@ -97,14 +97,9 @@ object UrlInterceptor {
         }
 
         val targetPackage = intent.`package`?.lowercase(Locale.ROOT)
-        val dataHost = intent.data?.host?.lowercase(Locale.ROOT)
         val isGoogleAuthPackage = targetPackage != null && targetPackage in GOOGLE_AUTH_PACKAGES
-        val isGoogleAuthData = dataHost != null && (
-            dataHost.endsWith("accounts.google.com") ||
-                dataHost.contains("googleauth")
-            )
 
-        if (!isGoogleAuthPackage && !isGoogleAuthData) {
+        if (!isGoogleAuthPackage) {
             return false
         }
 
@@ -203,5 +198,24 @@ object UrlInterceptor {
     fun isInternalHost(host: String): Boolean {
         val normalized = host.lowercase(Locale.ROOT)
         return INTERNAL_HOSTS.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
+    fun isAuthUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = try {
+            Uri.parse(rawUrl)
+        } catch (_: Exception) {
+            return false
+        }
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        val path = uri.encodedPath.orEmpty().lowercase(Locale.ROOT)
+        return host == "accounts.google.com" ||
+            host.endsWith(".accounts.google.com") ||
+            host == "accounts.youtube.com" ||
+            host == "myaccount.google.com" ||
+            host == "gds.google.com" ||
+            host == "consent.youtube.com" ||
+            path.contains("/signin") ||
+            path.contains("/accountchooser")
     }
 }
