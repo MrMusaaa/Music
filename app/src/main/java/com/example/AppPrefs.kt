@@ -11,6 +11,7 @@ object AppPrefs {
     private const val KEY_AD_BLOCK = "ad_block_enabled"
     private const val KEY_BG_PLAYBACK = "background_playback_enabled"
     private const val KEY_KEEP_PLAYING_OVER_APPS = "keep_playing_over_apps"
+    private const val KEY_PAUSE_ON_CALL = "pause_on_call_enabled"
     private const val KEY_VOLUME_BOOST = "volume_boost_percent"
 
     const val MIN_VOLUME_BOOST = -50
@@ -29,7 +30,11 @@ object AppPrefs {
         private set
 
     @Volatile
-    var keepPlayingOverOtherApps: Boolean = true
+    var keepPlayingOverOtherApps: Boolean = false
+        private set
+
+    @Volatile
+    var pauseOnPhoneCall: Boolean = true
         private set
 
     @Volatile
@@ -42,8 +47,11 @@ object AppPrefs {
     private val _backgroundPlaybackEnabledFlow = MutableStateFlow(true)
     val backgroundPlaybackEnabledFlow: StateFlow<Boolean> = _backgroundPlaybackEnabledFlow.asStateFlow()
 
-    private val _keepPlayingOverOtherAppsFlow = MutableStateFlow(true)
+    private val _keepPlayingOverOtherAppsFlow = MutableStateFlow(false)
     val keepPlayingOverOtherAppsFlow: StateFlow<Boolean> = _keepPlayingOverOtherAppsFlow.asStateFlow()
+
+    private val _pauseOnPhoneCallFlow = MutableStateFlow(true)
+    val pauseOnPhoneCallFlow: StateFlow<Boolean> = _pauseOnPhoneCallFlow.asStateFlow()
 
     private val _volumeBoostPercentFlow = MutableStateFlow(DEFAULT_VOLUME_BOOST)
     val volumeBoostPercentFlow: StateFlow<Int> = _volumeBoostPercentFlow.asStateFlow()
@@ -56,18 +64,21 @@ object AppPrefs {
             prefs = sp
             val adBlock = sp.getBoolean(KEY_AD_BLOCK, true)
             val bgPlayback = sp.getBoolean(KEY_BG_PLAYBACK, true)
-            val keepPlaying = sp.getBoolean(KEY_KEEP_PLAYING_OVER_APPS, true)
+            val keepPlaying = sp.getBoolean(KEY_KEEP_PLAYING_OVER_APPS, false)
+            val pauseOnCall = sp.getBoolean(KEY_PAUSE_ON_CALL, true)
             val boost = sp.getInt(KEY_VOLUME_BOOST, DEFAULT_VOLUME_BOOST)
                 .coerceIn(MIN_VOLUME_BOOST, MAX_VOLUME_BOOST)
 
             adBlockEnabled = adBlock
             backgroundPlaybackEnabled = bgPlayback
             keepPlayingOverOtherApps = keepPlaying
+            pauseOnPhoneCall = pauseOnCall
             volumeBoostPercent = boost
 
             _adBlockEnabledFlow.value = adBlock
             _backgroundPlaybackEnabledFlow.value = bgPlayback
             _keepPlayingOverOtherAppsFlow.value = keepPlaying
+            _pauseOnPhoneCallFlow.value = pauseOnCall
             _volumeBoostPercentFlow.value = boost
         }
     }
@@ -91,6 +102,13 @@ object AppPrefs {
         keepPlayingOverOtherApps = enabled
         _keepPlayingOverOtherAppsFlow.value = enabled
         prefs?.edit()?.putBoolean(KEY_KEEP_PLAYING_OVER_APPS, enabled)?.apply()
+    }
+
+    fun setPauseOnPhoneCall(context: Context, enabled: Boolean) {
+        init(context)
+        pauseOnPhoneCall = enabled
+        _pauseOnPhoneCallFlow.value = enabled
+        prefs?.edit()?.putBoolean(KEY_PAUSE_ON_CALL, enabled)?.apply()
     }
 
     fun setVolumeBoostPercent(context: Context, percent: Int) {

@@ -71,6 +71,13 @@ object MediaPlaybackHub {
             webView.mediaSeekTo(safePos)
         }
     }
+
+    fun setInPhoneCall(inCall: Boolean) {
+        mainHandler.post {
+            val webView = webViewRef?.get() ?: return@post
+            webView.updateInPhoneCallFlag(inCall)
+        }
+    }
 }
 
 class MediaBridge(
@@ -152,6 +159,7 @@ class MediaBridge(
                   }
                   window.__ytmMediaBridgeInstalled = true;
                   window.__ytmUserPaused = false;
+                  window.__ytmInPhoneCall = false;
 
                   var lastKey = '';
                   var lastSyncTime = 0;
@@ -378,12 +386,12 @@ class MediaBridge(
                   }
 
                   function scheduleKeepPlayingResume(video) {
-                    if (!window.__ytmKeepPlaying || !hasEverPlayed || window.__ytmUserPaused) return;
+                    if (!window.__ytmKeepPlaying || !hasEverPlayed || window.__ytmUserPaused || window.__ytmInPhoneCall) return;
                     if (!video || video.ended) return;
                     if (resumeTimer) clearTimeout(resumeTimer);
                     resumeTimer = setTimeout(function() {
                       resumeTimer = null;
-                      if (!window.__ytmKeepPlaying || !hasEverPlayed || window.__ytmUserPaused) return;
+                      if (!window.__ytmKeepPlaying || !hasEverPlayed || window.__ytmUserPaused || window.__ytmInPhoneCall) return;
                       if (!video || !video.paused || video.ended) return;
                       if (!canAutoResume()) return;
                       try {
@@ -438,7 +446,7 @@ class MediaBridge(
 
                       v.addEventListener('pause', function(ev) {
                         var videoEl = ev.target;
-                        if (window.__ytmKeepPlaying && hasEverPlayed && !window.__ytmUserPaused && videoEl && !videoEl.ended) {
+                        if (window.__ytmKeepPlaying && hasEverPlayed && !window.__ytmUserPaused && !window.__ytmInPhoneCall && videoEl && !videoEl.ended) {
                           scheduleKeepPlayingResume(videoEl);
                         }
                         setTimeout(function() { collectAndSend(true); }, 100);

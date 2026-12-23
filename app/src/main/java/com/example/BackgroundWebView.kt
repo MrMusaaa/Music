@@ -159,6 +159,11 @@ class BackgroundWebView @JvmOverloads constructor(
         syncDocumentStartScripts()
     }
 
+    fun updateInPhoneCallFlag(inCall: Boolean) {
+        val flag = if (inCall) "true" else "false"
+        evaluateJavascript("window.__ytmInPhoneCall = $flag;", null)
+    }
+
     fun mediaPlay() {
         evaluateJavascript(
             """

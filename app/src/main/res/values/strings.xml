@@ -6,8 +6,12 @@
     <string name="setting_ad_block_desc">Ses ve görüntü reklamlarını, tanıtım pencerelerini engeller</string>
     <string name="setting_background_playback_title">Arka Planda Oynatma</string>
     <string name="setting_background_playback_desc">Ekran kapalıyken veya başka uygulamadayken oynatmayı sürdürür</string>
-    <string name="setting_keep_playing_title">Video Açılınca Durdurma</string>
-    <string name="setting_keep_playing_desc">Başka uygulamada video/ses açıldığında müziği açık tutar</string>
+    <string name="setting_pause_on_call_title">Aramada Duraklat</string>
+    <string name="setting_pause_on_call_desc">Telefon çalınca duraklatır, arama bitince devam eder</string>
+    <string name="setting_keep_playing_title">Müziği Otomatik Geri Devral</string>
+    <string name="setting_keep_playing_desc">Başka video durdurursa yeniden başlatır (diğer videoyu durdurabilir)</string>
+    <string name="setting_multi_sound_title">Çoklu Ses Ayarları</string>
+    <string name="setting_multi_sound_desc">İkisinin birlikte çalması için telefonun Ses Asistanı / Çoklu ses ayarını açın</string>
     <string name="setting_volume_boost_title">Ses Seviyesi</string>
     <string name="setting_volume_boost_desc">Varsayılan +%25 daha yüksek ses (-%50 ile +%100 arası)</string>
     <string name="setting_volume_min">-%50</string>

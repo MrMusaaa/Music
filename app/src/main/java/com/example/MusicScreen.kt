@@ -1,8 +1,10 @@
 package com.example
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Message
+import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -40,10 +42,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeDown
@@ -103,6 +107,7 @@ fun MusicScreen(
     val adBlockEnabled by AppPrefs.adBlockEnabledFlow.collectAsStateWithLifecycle()
     val bgPlaybackEnabled by AppPrefs.backgroundPlaybackEnabledFlow.collectAsStateWithLifecycle()
     val keepPlayingOverApps by AppPrefs.keepPlayingOverOtherAppsFlow.collectAsStateWithLifecycle()
+    val pauseOnPhoneCall by AppPrefs.pauseOnPhoneCallFlow.collectAsStateWithLifecycle()
     val volumeBoostPercent by AppPrefs.volumeBoostPercentFlow.collectAsStateWithLifecycle()
 
     var webViewRef by remember { mutableStateOf<BackgroundWebView?>(null) }
@@ -360,6 +365,7 @@ fun MusicScreen(
                 adBlockEnabled = adBlockEnabled,
                 backgroundPlaybackEnabled = bgPlaybackEnabled,
                 keepPlayingOverApps = keepPlayingOverApps,
+                pauseOnPhoneCall = pauseOnPhoneCall,
                 volumeBoostPercent = volumeBoostPercent,
                 onAdBlockToggle = { enabled ->
                     AppPrefs.setAdBlockEnabled(context, enabled)
@@ -378,9 +384,22 @@ fun MusicScreen(
                         MusicService.stop(context)
                     }
                 },
+                onPauseOnCallToggle = { enabled ->
+                    AppPrefs.setPauseOnPhoneCall(context, enabled)
+                },
                 onKeepPlayingToggle = { enabled ->
                     AppPrefs.setKeepPlayingOverOtherApps(context, enabled)
                     webViewRef?.updateKeepPlayingFlag(enabled)
+                },
+                onOpenSoundSettings = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                    } catch (_: Exception) {
+                        try {
+                            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                        } catch (_: Exception) {
+                        }
+                    }
                 },
                 onVolumeBoostChange = { percent ->
                     AppPrefs.setVolumeBoostPercent(context, percent)
@@ -461,10 +480,13 @@ private fun SettingsSheetContent(
     adBlockEnabled: Boolean,
     backgroundPlaybackEnabled: Boolean,
     keepPlayingOverApps: Boolean,
+    pauseOnPhoneCall: Boolean,
     volumeBoostPercent: Int,
     onAdBlockToggle: (Boolean) -> Unit,
     onBackgroundPlaybackToggle: (Boolean) -> Unit,
+    onPauseOnCallToggle: (Boolean) -> Unit,
     onKeepPlayingToggle: (Boolean) -> Unit,
+    onOpenSoundSettings: () -> Unit,
     onVolumeBoostChange: (Int) -> Unit,
     onRequestGoogleSignIn: () -> Unit,
     onReloadPage: () -> Unit,
@@ -532,6 +554,15 @@ private fun SettingsSheetContent(
         )
 
         SettingsSwitchRow(
+            icon = Icons.Rounded.PhoneInTalk,
+            title = stringResource(R.string.setting_pause_on_call_title),
+            description = stringResource(R.string.setting_pause_on_call_desc),
+            checked = pauseOnPhoneCall,
+            switchTestTag = "pause_on_call_switch",
+            onCheckedChange = onPauseOnCallToggle,
+        )
+
+        SettingsSwitchRow(
             icon = Icons.Rounded.MusicNote,
             title = stringResource(R.string.setting_keep_playing_title),
             description = stringResource(R.string.setting_keep_playing_desc),
@@ -539,6 +570,37 @@ private fun SettingsSheetContent(
             switchTestTag = "keep_playing_switch",
             onCheckedChange = onKeepPlayingToggle,
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenSoundSettings)
+                .padding(vertical = 12.dp, horizontal = 4.dp)
+                .testTag("open_sound_settings_button"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = stringResource(R.string.setting_multi_sound_title),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.setting_multi_sound_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.setting_multi_sound_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

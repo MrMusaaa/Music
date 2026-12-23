@@ -29,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -39,11 +41,16 @@ class MusicService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var notificationManager: NotificationManager
+    private lateinit var audioManager: AudioManager
     private lateinit var mediaSession: MediaSessionCompat
     private var wakeLock: PowerManager.WakeLock? = null
 
     private var noisyReceiverRegistered = false
     private var isForegroundStarted = false
+    private var pausedByPhoneCall = false
+    private var lastObservedCallState = false
+    private var modeChangedListener: Any? = null
+    private var callModePollJob: Job? = null
 
     private var currentMetadata = TrackMetadata()
     private var cachedArtworkUrl: String = ""
@@ -67,6 +74,7 @@ class MusicService : Service() {
         AppPrefs.init(this)
         VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
         notificationManager = getSystemService(NotificationManager::class.java)
+        audioManager = getSystemService(AudioManager::class.java)
         createNotificationChannel()
 
         val powerManager = getSystemService(PowerManager::class.java)
@@ -80,11 +88,13 @@ class MusicService : Service() {
         mediaSession = MediaSessionCompat(this, "YTMusicMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
+                    pausedByPhoneCall = false
                     MediaPlaybackHub.dispatch(MediaCommand.PLAY)
                     updatePlaybackStateOnly(true)
                 }
 
                 override fun onPause() {
+                    pausedByPhoneCall = false
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
                 }
@@ -123,6 +133,7 @@ class MusicService : Service() {
         }
 
         registerNoisyReceiver()
+        startCallModeMonitor()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -133,6 +144,7 @@ class MusicService : Service() {
             }
             ACTION_PLAY_PAUSE -> {
                 ensureForeground()
+                pausedByPhoneCall = false
                 if (currentMetadata.isPlaying) {
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
@@ -154,6 +166,7 @@ class MusicService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_PAUSE_ONLY -> {
+                pausedByPhoneCall = false
                 MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                 updatePlaybackStateOnly(false)
             }
@@ -187,6 +200,8 @@ class MusicService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        stopCallModeMonitor()
+        MediaPlaybackHub.setInPhoneCall(false)
         artworkJob?.cancel()
         serviceScope.cancel()
         unregisterNoisyReceiver()
@@ -525,7 +540,88 @@ class MusicService : Service() {
         noisyReceiverRegistered = false
     }
 
+    private fun startCallModeMonitor() {
+        // Initialize current state without pausing immediately unless already ringing/in call.
+        handleAudioModeChanged(audioManager.mode)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener = AudioManager.OnModeChangedListener { mode ->
+                handleAudioModeChanged(mode)
+            }
+            modeChangedListener = listener
+            try {
+                audioManager.addOnModeChangedListener(
+                    ContextCompat.getMainExecutor(this),
+                    listener,
+                )
+            } catch (_: Exception) {
+                modeChangedListener = null
+                startLegacyCallModePolling()
+            }
+        } else {
+            startLegacyCallModePolling()
+        }
+    }
+
+    private fun startLegacyCallModePolling() {
+        callModePollJob?.cancel()
+        callModePollJob = serviceScope.launch {
+            while (isActive) {
+                val mode = audioManager.mode
+                withContext(Dispatchers.Main) {
+                    handleAudioModeChanged(mode)
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun stopCallModeMonitor() {
+        callModePollJob?.cancel()
+        callModePollJob = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener = modeChangedListener as? AudioManager.OnModeChangedListener
+            if (listener != null) {
+                try {
+                    audioManager.removeOnModeChangedListener(listener)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        modeChangedListener = null
+    }
+
+    private fun handleAudioModeChanged(mode: Int) {
+        val inCall = mode == AudioManager.MODE_RINGTONE ||
+            mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION
+
+        if (inCall == lastObservedCallState) return
+        lastObservedCallState = inCall
+
+        MediaPlaybackHub.setInPhoneCall(inCall)
+
+        if (!AppPrefs.pauseOnPhoneCall) {
+            pausedByPhoneCall = false
+            return
+        }
+
+        if (inCall) {
+            if (currentMetadata.isPlaying) {
+                pausedByPhoneCall = true
+                MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
+                updatePlaybackStateOnly(false)
+            }
+        } else {
+            if (pausedByPhoneCall) {
+                pausedByPhoneCall = false
+                MediaPlaybackHub.dispatch(MediaCommand.PLAY)
+                updatePlaybackStateOnly(true)
+            }
+        }
+    }
+
     private fun shutdownPlaybackAndStop() {
+        pausedByPhoneCall = false
         MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
         currentMetadata = currentMetadata.copy(isPlaying = false)
         MediaPlaybackHub.updateMetadata(currentMetadata)
