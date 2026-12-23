@@ -35,7 +35,7 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Minimum Android** | Android 7.0 (`API 24`) |
 | **Dosya Boyutu** | ~24 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `0c431859f2b6aff2324f0a59e3374482bdf6588e8bb8004338c7a015ce437b5d` |
+| **SHA-256** | `cb520902d9b5db341bc70aa34e535cf94cf75e3f850442a2430a7d00936fb867` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 
@@ -65,16 +65,19 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
   - `PARTIAL_WAKE_LOCK` yalnızca müzik çalarken tutulur; duraklatıldığında veya kapatıldığında serbest bırakılır.
   - Android geri tuşu kök sayfadayken uygulamayı kapatmak yerine `moveTaskToBack(true)` ile arka plana alır.
 - **Kilit Ekranı, Bildirim ve Bluetooth Kontrolleri (`MediaBridge.kt`, `MusicService.kt`):**
-  - `MediaSessionCompat` ve `NotificationCompat.MediaStyle` ile şarkı adı, sanatçı adı ve albüm kapağı gösteren medya bildirimi.
-  - Çalışan **Önceki**, **Oynat / Duraklat**, **Sonraki** ve **Kapat** düğmeleri.
-  - Kulaklık / Bluetooth / araç medya tuşları desteği, `AudioManager` audio focus yönetimi (aramada veya başka sesli uygulamada duraklatma) ve kulaklık çıkarıldığında otomatik duraklatma (`ACTION_AUDIO_BECOMING_NOISY`).
+  - `MediaSessionCompat` ve `NotificationCompat.MediaStyle` ile şarkı adı, sanatçı adı, albüm kapağı ve gerçek geçen/toplam süreyi gösteren medya bildirimi.
+  - Bildirim ve kilit ekranında ileri-geri sarılabilen ilerleme çubuğu (`ACTION_SEEK_TO`).
+  - Çalışan **Önceki**, **Oynat / Duraklat**, **Sonraki**, **Beğen** (YouTube Music beğeni durumunu eşitler ve gerçek beğen butonuna basar) ve **Kapat** düğmeleri.
+  - Kulaklık / Bluetooth / araç medya tuşları desteği ve kulaklık çıkarıldığında otomatik duraklatma (`ACTION_AUDIO_BECOMING_NOISY`).
+  - Başka uygulamada video/ses açıldığında müziğin kesilmeden çalmaya devam etmesi için **Video Açılınca Durdurma** koruması.
 - **Dış Uygulama Engelleyici (`UrlInterceptor.kt`):**
   - `music.youtube.com`, `accounts.google.com`, `youtube.com` ve `youtu.be` bağlantılarını her zaman uygulama içinde tutar.
   - `intent://`, `vnd.youtube://` ve `market://` yönlendirmelerini engeller; web karşılığı varsa uygulama içinde açar.
 - **Minimal Ayarlar Paneli:** Sağ üst köşedeki küçük, yarı saydam dişli ikonuna dokunarak açılan koyu alt panelde şunlar yer alır:
   - **Reklam Engelleyici** (Açık / Kapalı — varsayılan Açık)
   - **Arka Planda Oynatma** (Açık / Kapalı — varsayılan Açık)
-  - **Ses Seviyesi** (`-%50` ile `+%50` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
+  - **Video Açılınca Durdurma** (Açık / Kapalı — varsayılan Açık)
+  - **Ses Seviyesi** (`-%50` ile `+%100` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
   - **Google ile Giriş Yap** (Doğrudan uygulama içi oturum açma — Chrome'a yönlendirmez)
   - **Sayfayı Yenile**
   - **Önbellek ve Oturum Verilerini Temizle** (onay diyaloglu)

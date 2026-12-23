@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeDown
@@ -101,6 +102,7 @@ fun MusicScreen(
     val context = LocalContext.current
     val adBlockEnabled by AppPrefs.adBlockEnabledFlow.collectAsStateWithLifecycle()
     val bgPlaybackEnabled by AppPrefs.backgroundPlaybackEnabledFlow.collectAsStateWithLifecycle()
+    val keepPlayingOverApps by AppPrefs.keepPlayingOverOtherAppsFlow.collectAsStateWithLifecycle()
     val volumeBoostPercent by AppPrefs.volumeBoostPercentFlow.collectAsStateWithLifecycle()
 
     var webViewRef by remember { mutableStateOf<BackgroundWebView?>(null) }
@@ -357,6 +359,7 @@ fun MusicScreen(
             SettingsSheetContent(
                 adBlockEnabled = adBlockEnabled,
                 backgroundPlaybackEnabled = bgPlaybackEnabled,
+                keepPlayingOverApps = keepPlayingOverApps,
                 volumeBoostPercent = volumeBoostPercent,
                 onAdBlockToggle = { enabled ->
                     AppPrefs.setAdBlockEnabled(context, enabled)
@@ -374,6 +377,10 @@ fun MusicScreen(
                     } else if (!enabled) {
                         MusicService.stop(context)
                     }
+                },
+                onKeepPlayingToggle = { enabled ->
+                    AppPrefs.setKeepPlayingOverOtherApps(context, enabled)
+                    webViewRef?.updateKeepPlayingFlag(enabled)
                 },
                 onVolumeBoostChange = { percent ->
                     AppPrefs.setVolumeBoostPercent(context, percent)
@@ -453,9 +460,11 @@ fun MusicScreen(
 private fun SettingsSheetContent(
     adBlockEnabled: Boolean,
     backgroundPlaybackEnabled: Boolean,
+    keepPlayingOverApps: Boolean,
     volumeBoostPercent: Int,
     onAdBlockToggle: (Boolean) -> Unit,
     onBackgroundPlaybackToggle: (Boolean) -> Unit,
+    onKeepPlayingToggle: (Boolean) -> Unit,
     onVolumeBoostChange: (Int) -> Unit,
     onRequestGoogleSignIn: () -> Unit,
     onReloadPage: () -> Unit,
@@ -520,6 +529,15 @@ private fun SettingsSheetContent(
             checked = backgroundPlaybackEnabled,
             switchTestTag = "background_playback_switch",
             onCheckedChange = onBackgroundPlaybackToggle,
+        )
+
+        SettingsSwitchRow(
+            icon = Icons.Rounded.MusicNote,
+            title = stringResource(R.string.setting_keep_playing_title),
+            description = stringResource(R.string.setting_keep_playing_desc),
+            checked = keepPlayingOverApps,
+            switchTestTag = "keep_playing_switch",
+            onCheckedChange = onKeepPlayingToggle,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -639,7 +657,7 @@ private fun VolumeBoostSection(
                 }
             },
             valueRange = AppPrefs.MIN_VOLUME_BOOST.toFloat()..AppPrefs.MAX_VOLUME_BOOST.toFloat(),
-            steps = 19,
+            steps = 29,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("volume_boost_slider"),
@@ -684,6 +702,17 @@ private fun VolumeBoostSection(
                 text = stringResource(R.string.setting_volume_max),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (percent > 50) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.setting_volume_high_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
             )
         }
     }
