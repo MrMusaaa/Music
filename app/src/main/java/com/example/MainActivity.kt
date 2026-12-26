@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +27,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         AppPrefs.init(this)
-        VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
+        window.decorView.post {
+            VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
+        }
 
         val darkBarColor = Color.parseColor("#030303")
         enableEdgeToEdge(
@@ -82,6 +85,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         // Keep WebView JS timers and media playback alive when background playback is active.
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+        }
         super.onStop()
     }
 

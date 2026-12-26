@@ -33,9 +33,9 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
 | **Sürüm** | `1.0` (versionCode: `1`) |
 | **Paket Adı** | `com.aistudio.ytmusicplayer.vknmrz` |
 | **Minimum Android** | Android 7.0 (`API 24`) |
-| **Dosya Boyutu** | ~24 MB |
+| **Dosya Boyutu** | ~12 MB |
 | **Derleme Türü** | Debug (imzalı, doğrudan kurulabilir) |
-| **SHA-256** | `4beea7b1c71ee211efabcbb1fa792e3d9e6ecbad072ff8aca13691ba36ddf821` |
+| **SHA-256** | `9676f830551dc97b4295e24b6634b6d4b4ebcb5776ab567fdf6b570b4dc446c0` |
 
 > **GitHub üzerinden direkt indirme:** Yukarıdaki butona tıklayıp açılan sayfada **Download raw file** (sağ üstteki indirme ikonu) düğmesine basın.
 
@@ -65,20 +65,16 @@ Derlenmiş ve kuruluma hazır Android APK dosyasını doğrudan aşağıdan indi
   - `PARTIAL_WAKE_LOCK` yalnızca müzik çalarken tutulur; duraklatıldığında veya kapatıldığında serbest bırakılır.
   - Android geri tuşu kök sayfadayken uygulamayı kapatmak yerine `moveTaskToBack(true)` ile arka plana alır.
 - **Kilit Ekranı, Bildirim ve Bluetooth Kontrolleri (`MediaBridge.kt`, `MusicService.kt`):**
-  - `MediaSessionCompat` ve `NotificationCompat.MediaStyle` ile şarkı adı, sanatçı adı, albüm kapağı ve gerçek geçen/toplam süreyi gösteren medya bildirimi.
-  - Bildirim ve kilit ekranında ileri-geri sarılabilen ilerleme çubuğu (`ACTION_SEEK_TO`).
-  - Çalışan **Önceki**, **Oynat / Duraklat**, **Sonraki**, **Beğen** (YouTube Music beğeni durumunu eşitler ve gerçek beğen butonuna basar) ve **Kapat** düğmeleri.
-  - Kulaklık / Bluetooth / araç medya tuşları desteği, kulaklık çıkarıldığında otomatik duraklatma (`ACTION_AUDIO_BECOMING_NOISY`) ve telefon/VoIP araması algılandığında otomatik duraklatıp bitince devam ettirme (`AudioManager.mode`, ek izin gerektirmez).
+  - `MediaSessionCompat` ve `NotificationCompat.MediaStyle` ile şarkı adı, sanatçı adı ve albüm kapağı gösteren medya bildirimi.
+  - Çalışan **Önceki**, **Oynat / Duraklat**, **Sonraki** ve **Kapat** düğmeleri.
+  - Kulaklık / Bluetooth / araç medya tuşları desteği ve kulaklık çıkarıldığında otomatik duraklatma (`ACTION_AUDIO_BECOMING_NOISY`).
 - **Dış Uygulama Engelleyici (`UrlInterceptor.kt`):**
   - `music.youtube.com`, `accounts.google.com`, `youtube.com` ve `youtu.be` bağlantılarını her zaman uygulama içinde tutar.
   - `intent://`, `vnd.youtube://` ve `market://` yönlendirmelerini engeller; web karşılığı varsa uygulama içinde açar.
 - **Minimal Ayarlar Paneli:** Sağ üst köşedeki küçük, yarı saydam dişli ikonuna dokunarak açılan koyu alt panelde şunlar yer alır:
   - **Reklam Engelleyici** (Açık / Kapalı — varsayılan Açık)
   - **Arka Planda Oynatma** (Açık / Kapalı — varsayılan Açık)
-  - **Aramada Duraklat** (Açık / Kapalı — varsayılan Açık; arama bitince devam eder)
-  - **Müziği Otomatik Geri Devral** (Açık / Kapalı — varsayılan Kapalı; başka video durdurursa müziği yeniden başlatır)
-  - **Çoklu Ses Ayarları** (İki sesin aynı anda çalması için telefonun Ses Asistanı ayarını açar)
-  - **Ses Seviyesi** (`-%50` ile `+%100` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
+  - **Ses Seviyesi** (`-%50` ile `+%50` arası kaydırıcı — varsayılan **`+%25`** daha yüksek ses; `LoudnessEnhancer` + HTML5 ölçekleme)
   - **Google ile Giriş Yap** (Doğrudan uygulama içi oturum açma — Chrome'a yönlendirmez)
   - **Sayfayı Yenile**
   - **Önbellek ve Oturum Verilerini Temizle** (onay diyaloglu)

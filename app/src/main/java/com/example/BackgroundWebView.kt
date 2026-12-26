@@ -58,9 +58,9 @@ class BackgroundWebView @JvmOverloads constructor(
             // Keep default Android mobile UA; only remove "; wv" and "Version/X.X".
             val rawUa = userAgentString.orEmpty()
             val cleanedUa = rawUa
-                .replace(Regex(";\\s*wv"), "")
-                .replace(Regex("\\s*Version/\\d+(?:\\.\\d+)*"), "")
-                .replace(Regex("\\s{2,}"), " ")
+                .replace(WV_REGEX, "")
+                .replace(VERSION_REGEX, "")
+                .replace(MULTI_SPACE_REGEX, " ")
                 .trim()
             if (cleanedUa.isNotEmpty()) {
                 userAgentString = cleanedUa
@@ -99,12 +99,13 @@ class BackgroundWebView @JvmOverloads constructor(
             allowedOrigins,
         )
 
-        mediaBridgeScriptHandler?.remove()
-        mediaBridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(
-            this,
-            MediaBridge.buildObserverScript(AppPrefs.keepPlayingOverOtherApps),
-            allowedOrigins,
-        )
+        if (mediaBridgeScriptHandler == null) {
+            mediaBridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(
+                this,
+                MediaBridge.OBSERVER_SCRIPT,
+                allowedOrigins,
+            )
+        }
 
         volumeScriptHandler?.remove()
         volumeScriptHandler = WebViewCompat.addDocumentStartJavaScript(
@@ -115,17 +116,19 @@ class BackgroundWebView @JvmOverloads constructor(
     }
 
     fun injectFallbackScripts(currentUrl: String?) {
+        // Skip duplicate compilation/execution when native document-start scripts are supported.
+        if (documentStartSupported) return
         if (!isMusicOrigin(currentUrl)) return
         evaluateJavascript(AdBlocker.buildInjectionScript(AppPrefs.adBlockEnabled), null)
         evaluateJavascript(buildVisibilityOverrideScript(AppPrefs.backgroundPlaybackEnabled), null)
-        evaluateJavascript(MediaBridge.buildObserverScript(AppPrefs.keepPlayingOverOtherApps), null)
+        evaluateJavascript(MediaBridge.OBSERVER_SCRIPT, null)
         evaluateJavascript(
             buildVolumeScaleScript(VolumeBoostManager.htmlVolumeScaleFor(AppPrefs.volumeBoostPercent)),
             null,
         )
     }
 
-    fun updateVolumeBoost(percent: Int) {
+    fun updateVolumeBoost(percent: Int, syncScripts: Boolean = true) {
         VolumeBoostManager.apply(percent)
         val scale = VolumeBoostManager.htmlVolumeScaleFor(percent)
         evaluateJavascript(
@@ -139,7 +142,9 @@ class BackgroundWebView @JvmOverloads constructor(
             """.trimIndent(),
             null,
         )
-        syncDocumentStartScripts()
+        if (syncScripts) {
+            syncDocumentStartScripts()
+        }
     }
 
     fun updateAdBlockFlag(enabled: Boolean) {
@@ -153,22 +158,10 @@ class BackgroundWebView @JvmOverloads constructor(
         syncDocumentStartScripts()
     }
 
-    fun updateKeepPlayingFlag(enabled: Boolean) {
-        val flag = if (enabled) "true" else "false"
-        evaluateJavascript("window.__ytmKeepPlaying = $flag;", null)
-        syncDocumentStartScripts()
-    }
-
-    fun updateInPhoneCallFlag(inCall: Boolean) {
-        val flag = if (inCall) "true" else "false"
-        evaluateJavascript("window.__ytmInPhoneCall = $flag;", null)
-    }
-
     fun mediaPlay() {
         evaluateJavascript(
             """
             (function() {
-              window.__ytmUserPaused = false;
               var video = document.querySelector('video');
               if (video && video.paused) {
                 var p = video.play();
@@ -192,7 +185,6 @@ class BackgroundWebView @JvmOverloads constructor(
         evaluateJavascript(
             """
             (function() {
-              window.__ytmUserPaused = true;
               var video = document.querySelector('video');
               if (video && !video.paused) {
                 video.pause();
@@ -215,7 +207,6 @@ class BackgroundWebView @JvmOverloads constructor(
         evaluateJavascript(
             """
             (function() {
-              window.__ytmUserPaused = false;
               var btn = document.querySelector('.next-button, tp-yt-paper-icon-button.next-button');
               if (btn && typeof btn.click === 'function') {
                 btn.click();
@@ -230,71 +221,9 @@ class BackgroundWebView @JvmOverloads constructor(
         evaluateJavascript(
             """
             (function() {
-              window.__ytmUserPaused = false;
               var btn = document.querySelector('.previous-button, tp-yt-paper-icon-button.previous-button');
               if (btn && typeof btn.click === 'function') {
                 btn.click();
-              }
-            })();
-            """.trimIndent(),
-            null,
-        )
-    }
-
-    fun mediaSeekTo(positionMs: Long) {
-        val targetSeconds = positionMs.coerceAtLeast(0L) / 1000.0
-        evaluateJavascript(
-            """
-            (function() {
-              var video = document.querySelector('video');
-              if (!video) return;
-              var target = $targetSeconds;
-              if (typeof video.duration === 'number' && isFinite(video.duration) && video.duration > 0) {
-                if (target > video.duration) target = video.duration;
-              }
-              try {
-                video.currentTime = target;
-              } catch (e) {}
-              if (typeof window.__ytmCollectMediaState === 'function') {
-                setTimeout(window.__ytmCollectMediaState, 120);
-              }
-            })();
-            """.trimIndent(),
-            null,
-        )
-    }
-
-    fun mediaToggleLike() {
-        evaluateJavascript(
-            """
-            (function() {
-              var btn = (typeof window.__ytmFindLikeButton === 'function')
-                ? window.__ytmFindLikeButton()
-                : null;
-              if (!btn) {
-                var selectors = [
-                  'ytmusic-player-bar like-button-view-model button',
-                  'ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button',
-                  'ytmusic-player-bar ytmusic-like-button-renderer .like button',
-                  'ytmusic-player-bar #like-button-renderer button',
-                  'like-button-view-model button'
-                ];
-                for (var i = 0; i < selectors.length; i++) {
-                  var candidate = document.querySelector(selectors[i]);
-                  if (candidate) {
-                    var label = (candidate.getAttribute('aria-label') || '').toLowerCase();
-                    if (label.indexOf('dislike') === -1 && label.indexOf('beğenme') === -1) {
-                      btn = candidate;
-                      break;
-                    }
-                  }
-                }
-              }
-              if (btn && typeof btn.click === 'function') {
-                btn.click();
-                if (typeof window.__ytmCollectMediaState === 'function') {
-                  setTimeout(window.__ytmCollectMediaState, 220);
-                }
               }
             })();
             """.trimIndent(),
@@ -314,6 +243,14 @@ class BackgroundWebView @JvmOverloads constructor(
     }
 
     companion object {
+        private val WV_REGEX = Regex(";\\s*wv")
+        private val VERSION_REGEX = Regex("\\s*Version/\\d+(?:\\.\\d+)*")
+        private val MULTI_SPACE_REGEX = Regex("\\s{2,}")
+
+        private val documentStartSupported: Boolean by lazy {
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        }
+
         fun isMusicOrigin(rawUrl: String?): Boolean {
             if (rawUrl.isNullOrBlank()) return false
             val host = try {
@@ -328,6 +265,15 @@ class BackgroundWebView @JvmOverloads constructor(
             return """
                 (function() {
                   window.__ytmVolumeScale = $initialScale;
+                  function syncTimer() {
+                    var needsPoll = typeof window.__ytmVolumeScale === 'number' && window.__ytmVolumeScale < 0.995;
+                    if (needsPoll && !window.__ytmVolumeTimer) {
+                      window.__ytmVolumeTimer = setInterval(applyVolume, 2000);
+                    } else if (!needsPoll && window.__ytmVolumeTimer) {
+                      clearInterval(window.__ytmVolumeTimer);
+                      window.__ytmVolumeTimer = null;
+                    }
+                  }
                   function applyVolume() {
                     var target = window.__ytmVolumeScale;
                     if (typeof target !== 'number' || !isFinite(target)) return;
@@ -341,6 +287,7 @@ class BackgroundWebView @JvmOverloads constructor(
                         try { el.volume = target; } catch (e) {}
                       }
                     }
+                    syncTimer();
                   }
                   window.__ytmApplyVolumeScale = applyVolume;
                   applyVolume();
@@ -348,7 +295,6 @@ class BackgroundWebView @JvmOverloads constructor(
                   window.__ytmVolumeHooked = true;
                   document.addEventListener('play', applyVolume, true);
                   document.addEventListener('loadedmetadata', applyVolume, true);
-                  setInterval(applyVolume, 1500);
                 })();
             """.trimIndent()
         }

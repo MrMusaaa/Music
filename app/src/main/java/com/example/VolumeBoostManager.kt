@@ -10,7 +10,7 @@ object VolumeBoostManager {
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
     /**
-     * Converts boost percent (-50..+100) into HTML5 element volume scale (0.50..1.00).
+     * Converts boost percent (-50..+50) into HTML5 element volume scale (0.50..1.00).
      * Positive boost keeps element volume at 1.0 and applies native gain via LoudnessEnhancer.
      */
     fun htmlVolumeScaleFor(percent: Int): Float {
@@ -23,8 +23,8 @@ object VolumeBoostManager {
     }
 
     /**
-     * Maps +1%..+100% into millibels (mB).
-     * +25% -> +300 mB (+3.0 dB), +50% -> +600 mB (+6.0 dB), +100% -> +1200 mB (+12.0 dB).
+     * Maps +1%..+50% into millibels (mB).
+     * +25% -> +300 mB (+3.0 dB), +50% -> +600 mB (+6.0 dB).
      */
     private fun gainMbFor(percent: Int): Int {
         val clamped = percent.coerceIn(0, AppPrefs.MAX_VOLUME_BOOST)

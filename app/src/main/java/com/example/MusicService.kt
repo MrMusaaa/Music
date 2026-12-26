@@ -14,10 +14,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -29,8 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -41,16 +37,11 @@ class MusicService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var notificationManager: NotificationManager
-    private lateinit var audioManager: AudioManager
     private lateinit var mediaSession: MediaSessionCompat
     private var wakeLock: PowerManager.WakeLock? = null
 
     private var noisyReceiverRegistered = false
     private var isForegroundStarted = false
-    private var pausedByPhoneCall = false
-    private var lastObservedCallState = false
-    private var modeChangedListener: Any? = null
-    private var callModePollJob: Job? = null
 
     private var currentMetadata = TrackMetadata()
     private var cachedArtworkUrl: String = ""
@@ -74,7 +65,6 @@ class MusicService : Service() {
         AppPrefs.init(this)
         VolumeBoostManager.apply(AppPrefs.volumeBoostPercent)
         notificationManager = getSystemService(NotificationManager::class.java)
-        audioManager = getSystemService(AudioManager::class.java)
         createNotificationChannel()
 
         val powerManager = getSystemService(PowerManager::class.java)
@@ -88,13 +78,11 @@ class MusicService : Service() {
         mediaSession = MediaSessionCompat(this, "YTMusicMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    pausedByPhoneCall = false
                     MediaPlaybackHub.dispatch(MediaCommand.PLAY)
                     updatePlaybackStateOnly(true)
                 }
 
                 override fun onPause() {
-                    pausedByPhoneCall = false
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
                 }
@@ -107,24 +95,6 @@ class MusicService : Service() {
                     MediaPlaybackHub.dispatch(MediaCommand.PREVIOUS)
                 }
 
-                override fun onSeekTo(pos: Long) {
-                    val safePos = if (currentMetadata.durationMs > 0L) {
-                        pos.coerceIn(0L, currentMetadata.durationMs)
-                    } else {
-                        pos.coerceAtLeast(0L)
-                    }
-                    currentMetadata = currentMetadata.copy(positionMs = safePos)
-                    MediaPlaybackHub.updateMetadata(currentMetadata)
-                    updateMediaSession(currentMetadata, cachedArtworkBitmap)
-                    MediaPlaybackHub.seekTo(safePos)
-                }
-
-                override fun onCustomAction(action: String?, extras: Bundle?) {
-                    if (action == CUSTOM_ACTION_LIKE) {
-                        toggleLikeFromNotification()
-                    }
-                }
-
                 override fun onStop() {
                     shutdownPlaybackAndStop()
                 }
@@ -133,7 +103,6 @@ class MusicService : Service() {
         }
 
         registerNoisyReceiver()
-        startCallModeMonitor()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -144,7 +113,6 @@ class MusicService : Service() {
             }
             ACTION_PLAY_PAUSE -> {
                 ensureForeground()
-                pausedByPhoneCall = false
                 if (currentMetadata.isPlaying) {
                     MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                     updatePlaybackStateOnly(false)
@@ -157,16 +125,11 @@ class MusicService : Service() {
                 ensureForeground()
                 MediaPlaybackHub.dispatch(MediaCommand.NEXT)
             }
-            ACTION_LIKE -> {
-                ensureForeground()
-                toggleLikeFromNotification()
-            }
             ACTION_CLOSE -> {
                 shutdownPlaybackAndStop()
                 return START_NOT_STICKY
             }
             ACTION_PAUSE_ONLY -> {
-                pausedByPhoneCall = false
                 MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
                 updatePlaybackStateOnly(false)
             }
@@ -175,18 +138,12 @@ class MusicService : Service() {
                 val artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty()
                 val artworkUrl = intent.getStringExtra(EXTRA_ARTWORK_URL).orEmpty()
                 val isPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, false)
-                val positionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L)
-                val durationMs = intent.getLongExtra(EXTRA_DURATION_MS, 0L)
-                val isLiked = intent.getBooleanExtra(EXTRA_IS_LIKED, false)
                 handleMetadataUpdate(
                     TrackMetadata(
                         title = title,
                         artist = artist,
                         artworkUrl = artworkUrl,
                         isPlaying = isPlaying,
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        isLiked = isLiked,
                     )
                 )
             }
@@ -200,8 +157,6 @@ class MusicService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        stopCallModeMonitor()
-        MediaPlaybackHub.setInPhoneCall(false)
         artworkJob?.cancel()
         serviceScope.cancel()
         unregisterNoisyReceiver()
@@ -251,16 +206,6 @@ class MusicService : Service() {
         promoteOrNotify(notification)
     }
 
-    private fun toggleLikeFromNotification() {
-        val updated = currentMetadata.copy(isLiked = !currentMetadata.isLiked)
-        currentMetadata = updated
-        MediaPlaybackHub.updateMetadata(updated)
-        updateMediaSession(updated, cachedArtworkBitmap)
-        val notification = buildNotification(updated, cachedArtworkBitmap)
-        promoteOrNotify(notification)
-        MediaPlaybackHub.dispatch(MediaCommand.TOGGLE_LIKE)
-    }
-
     private fun ensureForeground() {
         if (!isForegroundStarted) {
             val notification = buildNotification(currentMetadata, cachedArtworkBitmap)
@@ -300,29 +245,6 @@ class MusicService : Service() {
             PlaybackStateCompat.STATE_PAUSED
         }
 
-        val likeIcon = if (metadata.isLiked) {
-            R.drawable.ic_thumb_up_filled
-        } else {
-            R.drawable.ic_thumb_up_outline
-        }
-        val likeLabel = if (metadata.isLiked) {
-            getString(R.string.action_unlike)
-        } else {
-            getString(R.string.action_like)
-        }
-
-        val statePosition = if (metadata.positionMs >= 0L) {
-            metadata.positionMs
-        } else {
-            PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
-        }
-
-        val likeCustomAction = PlaybackStateCompat.CustomAction.Builder(
-            CUSTOM_ACTION_LIKE,
-            likeLabel,
-            likeIcon,
-        ).build()
-
         val playbackState = PlaybackStateCompat.Builder()
             .setActions(
                 PlaybackStateCompat.ACTION_PLAY or
@@ -330,26 +252,15 @@ class MusicService : Service() {
                     PlaybackStateCompat.ACTION_PLAY_PAUSE or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                    PlaybackStateCompat.ACTION_SEEK_TO or
                     PlaybackStateCompat.ACTION_STOP,
             )
-            .addCustomAction(likeCustomAction)
-            .setState(
-                state,
-                statePosition,
-                if (metadata.isPlaying) 1f else 0f,
-                SystemClock.elapsedRealtime(),
-            )
+            .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, if (metadata.isPlaying) 1f else 0f)
             .build()
         mediaSession.setPlaybackState(playbackState)
 
         val metaBuilder = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, displayTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, displayArtist)
-
-        if (metadata.durationMs > 0L) {
-            metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, metadata.durationMs)
-        }
 
         if (artwork != null) {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork)
@@ -375,7 +286,6 @@ class MusicService : Service() {
         val prevPending = serviceActionPendingIntent(ACTION_PREV, REQUEST_PREV)
         val playPausePending = serviceActionPendingIntent(ACTION_PLAY_PAUSE, REQUEST_PLAY_PAUSE)
         val nextPending = serviceActionPendingIntent(ACTION_NEXT, REQUEST_NEXT)
-        val likePending = serviceActionPendingIntent(ACTION_LIKE, REQUEST_LIKE)
         val closePending = serviceActionPendingIntent(ACTION_CLOSE, REQUEST_CLOSE)
 
         val playPauseIcon = if (metadata.isPlaying) {
@@ -387,17 +297,6 @@ class MusicService : Service() {
             getString(R.string.action_pause)
         } else {
             getString(R.string.action_play)
-        }
-
-        val likeIcon = if (metadata.isLiked) {
-            R.drawable.ic_thumb_up_filled
-        } else {
-            R.drawable.ic_thumb_up_outline
-        }
-        val likeLabel = if (metadata.isLiked) {
-            getString(R.string.action_unlike)
-        } else {
-            getString(R.string.action_like)
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -414,7 +313,6 @@ class MusicService : Service() {
             .addAction(android.R.drawable.ic_media_previous, getString(R.string.action_previous), prevPending)
             .addAction(playPauseIcon, playPauseLabel, playPausePending)
             .addAction(android.R.drawable.ic_media_next, getString(R.string.action_next), nextPending)
-            .addAction(likeIcon, likeLabel, likePending)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.action_close), closePending)
             .setStyle(
                 MediaStyle()
@@ -540,88 +438,7 @@ class MusicService : Service() {
         noisyReceiverRegistered = false
     }
 
-    private fun startCallModeMonitor() {
-        // Initialize current state without pausing immediately unless already ringing/in call.
-        handleAudioModeChanged(audioManager.mode)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val listener = AudioManager.OnModeChangedListener { mode ->
-                handleAudioModeChanged(mode)
-            }
-            modeChangedListener = listener
-            try {
-                audioManager.addOnModeChangedListener(
-                    ContextCompat.getMainExecutor(this),
-                    listener,
-                )
-            } catch (_: Exception) {
-                modeChangedListener = null
-                startLegacyCallModePolling()
-            }
-        } else {
-            startLegacyCallModePolling()
-        }
-    }
-
-    private fun startLegacyCallModePolling() {
-        callModePollJob?.cancel()
-        callModePollJob = serviceScope.launch {
-            while (isActive) {
-                val mode = audioManager.mode
-                withContext(Dispatchers.Main) {
-                    handleAudioModeChanged(mode)
-                }
-                delay(1000L)
-            }
-        }
-    }
-
-    private fun stopCallModeMonitor() {
-        callModePollJob?.cancel()
-        callModePollJob = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val listener = modeChangedListener as? AudioManager.OnModeChangedListener
-            if (listener != null) {
-                try {
-                    audioManager.removeOnModeChangedListener(listener)
-                } catch (_: Exception) {
-                }
-            }
-        }
-        modeChangedListener = null
-    }
-
-    private fun handleAudioModeChanged(mode: Int) {
-        val inCall = mode == AudioManager.MODE_RINGTONE ||
-            mode == AudioManager.MODE_IN_CALL ||
-            mode == AudioManager.MODE_IN_COMMUNICATION
-
-        if (inCall == lastObservedCallState) return
-        lastObservedCallState = inCall
-
-        MediaPlaybackHub.setInPhoneCall(inCall)
-
-        if (!AppPrefs.pauseOnPhoneCall) {
-            pausedByPhoneCall = false
-            return
-        }
-
-        if (inCall) {
-            if (currentMetadata.isPlaying) {
-                pausedByPhoneCall = true
-                MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
-                updatePlaybackStateOnly(false)
-            }
-        } else {
-            if (pausedByPhoneCall) {
-                pausedByPhoneCall = false
-                MediaPlaybackHub.dispatch(MediaCommand.PLAY)
-                updatePlaybackStateOnly(true)
-            }
-        }
-    }
-
     private fun shutdownPlaybackAndStop() {
-        pausedByPhoneCall = false
         MediaPlaybackHub.dispatch(MediaCommand.PAUSE)
         currentMetadata = currentMetadata.copy(isPlaying = false)
         MediaPlaybackHub.updateMetadata(currentMetadata)
@@ -655,25 +472,19 @@ class MusicService : Service() {
         const val ACTION_PREV = "com.example.action.PREV"
         const val ACTION_PLAY_PAUSE = "com.example.action.PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.action.NEXT"
-        const val ACTION_LIKE = "com.example.action.LIKE"
         const val ACTION_CLOSE = "com.example.action.CLOSE"
         const val ACTION_PAUSE_ONLY = "com.example.action.PAUSE_ONLY"
-        const val CUSTOM_ACTION_LIKE = "com.example.custom.LIKE"
 
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_ARTIST = "extra_artist"
         private const val EXTRA_ARTWORK_URL = "extra_artwork_url"
         private const val EXTRA_IS_PLAYING = "extra_is_playing"
-        private const val EXTRA_POSITION_MS = "extra_position_ms"
-        private const val EXTRA_DURATION_MS = "extra_duration_ms"
-        private const val EXTRA_IS_LIKED = "extra_is_liked"
 
         private const val REQUEST_OPEN_APP = 10
         private const val REQUEST_PREV = 11
         private const val REQUEST_PLAY_PAUSE = 12
         private const val REQUEST_NEXT = 13
         private const val REQUEST_CLOSE = 14
-        private const val REQUEST_LIKE = 15
 
         @Volatile
         var isRunning: Boolean = false
@@ -687,9 +498,6 @@ class MusicService : Service() {
                 putExtra(EXTRA_ARTIST, metadata.artist)
                 putExtra(EXTRA_ARTWORK_URL, metadata.artworkUrl)
                 putExtra(EXTRA_IS_PLAYING, metadata.isPlaying)
-                putExtra(EXTRA_POSITION_MS, metadata.positionMs)
-                putExtra(EXTRA_DURATION_MS, metadata.durationMs)
-                putExtra(EXTRA_IS_LIKED, metadata.isLiked)
             }
             try {
                 if (metadata.isPlaying) {

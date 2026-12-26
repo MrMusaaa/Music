@@ -1,10 +1,8 @@
 package com.example
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Message
-import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -41,18 +39,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,8 +94,6 @@ fun MusicScreen(
     val context = LocalContext.current
     val adBlockEnabled by AppPrefs.adBlockEnabledFlow.collectAsStateWithLifecycle()
     val bgPlaybackEnabled by AppPrefs.backgroundPlaybackEnabledFlow.collectAsStateWithLifecycle()
-    val keepPlayingOverApps by AppPrefs.keepPlayingOverOtherAppsFlow.collectAsStateWithLifecycle()
-    val pauseOnPhoneCall by AppPrefs.pauseOnPhoneCallFlow.collectAsStateWithLifecycle()
     val volumeBoostPercent by AppPrefs.volumeBoostPercentFlow.collectAsStateWithLifecycle()
 
     var webViewRef by remember { mutableStateOf<BackgroundWebView?>(null) }
@@ -121,7 +107,7 @@ fun MusicScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        delay(1600L)
+        delay(900L)
         showSplash = false
     }
 
@@ -175,8 +161,7 @@ fun MusicScreen(
                             view: WebView?,
                             request: WebResourceRequest?,
                         ): WebResourceResponse? {
-                            val reqUrl = request?.url?.toString()
-                            if (AdBlocker.shouldBlockRequest(reqUrl)) {
+                            if (AdBlocker.shouldBlockRequest(request?.url)) {
                                 return AdBlocker.emptyResponse()
                             }
                             return super.shouldInterceptRequest(view, request)
@@ -214,8 +199,14 @@ fun MusicScreen(
                             (view as? BackgroundWebView)?.injectFallbackScripts(url)
                         }
 
+                        override fun onPageCommitVisible(view: WebView?, url: String?) {
+                            super.onPageCommitVisible(view, url)
+                            showSplash = false
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
+                            val wasInAuth = AdBlocker.isAuthFlowActive
                             val inAuth = UrlInterceptor.isAuthUrl(url)
                             AdBlocker.isAuthFlowActive = inAuth
                             isPageLoading = false
@@ -223,7 +214,10 @@ fun MusicScreen(
                             if (!inAuth) {
                                 (view as? BackgroundWebView)?.injectFallbackScripts(url)
                             }
-                            CookieManager.getInstance().flush()
+                            // Only flush cookies immediately around Google Sign-In; regular pages flush in onStop.
+                            if (inAuth || wasInAuth) {
+                                CookieManager.getInstance().flush()
+                            }
                         }
 
                         override fun onReceivedError(
@@ -278,17 +272,11 @@ fun MusicScreen(
             },
         )
 
-        if (isPageLoading && loadProgress in 1..99 && !showSplash) {
-            LinearProgressIndicator(
-                progress = { loadProgress / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .align(Alignment.TopCenter),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
-            )
-        }
+        TopLoadingBar(
+            visible = isPageLoading && !showSplash,
+            progressProvider = { loadProgress },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         AnimatedVisibility(
             visible = isOfflineError,
@@ -364,8 +352,6 @@ fun MusicScreen(
             SettingsSheetContent(
                 adBlockEnabled = adBlockEnabled,
                 backgroundPlaybackEnabled = bgPlaybackEnabled,
-                keepPlayingOverApps = keepPlayingOverApps,
-                pauseOnPhoneCall = pauseOnPhoneCall,
                 volumeBoostPercent = volumeBoostPercent,
                 onAdBlockToggle = { enabled ->
                     AppPrefs.setAdBlockEnabled(context, enabled)
@@ -384,27 +370,12 @@ fun MusicScreen(
                         MusicService.stop(context)
                     }
                 },
-                onPauseOnCallToggle = { enabled ->
-                    AppPrefs.setPauseOnPhoneCall(context, enabled)
-                },
-                onKeepPlayingToggle = { enabled ->
-                    AppPrefs.setKeepPlayingOverOtherApps(context, enabled)
-                    webViewRef?.updateKeepPlayingFlag(enabled)
-                },
-                onOpenSoundSettings = {
-                    try {
-                        context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
-                    } catch (_: Exception) {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_SETTINGS))
-                        } catch (_: Exception) {
-                        }
-                    }
-                },
                 onVolumeBoostChange = { percent ->
                     AppPrefs.setVolumeBoostPercent(context, percent)
-                    webViewRef?.updateVolumeBoost(percent)
-                    VolumeBoostManager.apply(percent)
+                    webViewRef?.updateVolumeBoost(percent, syncScripts = false)
+                },
+                onVolumeBoostChangeFinished = {
+                    webViewRef?.syncDocumentStartScripts()
                 },
                 onRequestGoogleSignIn = {
                     showSettingsSheet = false
@@ -479,15 +450,11 @@ fun MusicScreen(
 private fun SettingsSheetContent(
     adBlockEnabled: Boolean,
     backgroundPlaybackEnabled: Boolean,
-    keepPlayingOverApps: Boolean,
-    pauseOnPhoneCall: Boolean,
     volumeBoostPercent: Int,
     onAdBlockToggle: (Boolean) -> Unit,
     onBackgroundPlaybackToggle: (Boolean) -> Unit,
-    onPauseOnCallToggle: (Boolean) -> Unit,
-    onKeepPlayingToggle: (Boolean) -> Unit,
-    onOpenSoundSettings: () -> Unit,
     onVolumeBoostChange: (Int) -> Unit,
+    onVolumeBoostChangeFinished: () -> Unit,
     onRequestGoogleSignIn: () -> Unit,
     onReloadPage: () -> Unit,
     onRequestClearData: () -> Unit,
@@ -536,7 +503,7 @@ private fun SettingsSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         SettingsSwitchRow(
-            icon = Icons.Rounded.Shield,
+            iconResId = R.drawable.ic_shield,
             title = stringResource(R.string.setting_ad_block_title),
             description = stringResource(R.string.setting_ad_block_desc),
             checked = adBlockEnabled,
@@ -545,62 +512,13 @@ private fun SettingsSheetContent(
         )
 
         SettingsSwitchRow(
-            icon = Icons.Rounded.Headphones,
+            iconResId = R.drawable.ic_headphones,
             title = stringResource(R.string.setting_background_playback_title),
             description = stringResource(R.string.setting_background_playback_desc),
             checked = backgroundPlaybackEnabled,
             switchTestTag = "background_playback_switch",
             onCheckedChange = onBackgroundPlaybackToggle,
         )
-
-        SettingsSwitchRow(
-            icon = Icons.Rounded.PhoneInTalk,
-            title = stringResource(R.string.setting_pause_on_call_title),
-            description = stringResource(R.string.setting_pause_on_call_desc),
-            checked = pauseOnPhoneCall,
-            switchTestTag = "pause_on_call_switch",
-            onCheckedChange = onPauseOnCallToggle,
-        )
-
-        SettingsSwitchRow(
-            icon = Icons.Rounded.MusicNote,
-            title = stringResource(R.string.setting_keep_playing_title),
-            description = stringResource(R.string.setting_keep_playing_desc),
-            checked = keepPlayingOverApps,
-            switchTestTag = "keep_playing_switch",
-            onCheckedChange = onKeepPlayingToggle,
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenSoundSettings)
-                .padding(vertical = 12.dp, horizontal = 4.dp)
-                .testTag("open_sound_settings_button"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = stringResource(R.string.setting_multi_sound_title),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.setting_multi_sound_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.setting_multi_sound_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
 
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -609,6 +527,7 @@ private fun SettingsSheetContent(
         VolumeBoostSection(
             percent = volumeBoostPercent,
             onPercentChange = onVolumeBoostChange,
+            onPercentChangeFinished = onVolumeBoostChangeFinished,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -616,7 +535,7 @@ private fun SettingsSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         SettingsActionRow(
-            icon = Icons.AutoMirrored.Rounded.Login,
+            iconResId = R.drawable.ic_login,
             title = stringResource(R.string.setting_google_sign_in),
             tint = MaterialTheme.colorScheme.onSurface,
             testTag = "google_sign_in_button",
@@ -632,7 +551,7 @@ private fun SettingsSheetContent(
         )
 
         SettingsActionRow(
-            icon = Icons.Rounded.DeleteOutline,
+            iconResId = R.drawable.ic_delete,
             title = stringResource(R.string.setting_clear_data),
             tint = MaterialTheme.colorScheme.error,
             testTag = "clear_data_button",
@@ -642,16 +561,36 @@ private fun SettingsSheetContent(
 }
 
 @Composable
+private fun TopLoadingBar(
+    visible: Boolean,
+    progressProvider: () -> Int,
+    modifier: Modifier = Modifier,
+) {
+    val progress = progressProvider()
+    if (visible && progress in 1..99) {
+        LinearProgressIndicator(
+            progress = { progress / 100f },
+            modifier = modifier
+                .fillMaxWidth()
+                .height(2.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.background.copy(alpha = 0f),
+        )
+    }
+}
+
+@Composable
 private fun VolumeBoostSection(
     percent: Int,
     onPercentChange: (Int) -> Unit,
+    onPercentChangeFinished: () -> Unit,
 ) {
     val labelText = when {
         percent > 0 -> "+%$percent"
         percent < 0 -> "-%${-percent}"
         else -> "%0"
     }
-    val volumeIcon = if (percent < 0) Icons.Rounded.VolumeDown else Icons.Rounded.VolumeUp
+    val volumeIconRes = if (percent < 0) R.drawable.ic_volume_down else R.drawable.ic_volume_up
 
     Column(
         modifier = Modifier
@@ -663,7 +602,7 @@ private fun VolumeBoostSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = volumeIcon,
+                painter = painterResource(id = volumeIconRes),
                 contentDescription = stringResource(R.string.setting_volume_boost_title),
                 tint = if (percent > 0) {
                     MaterialTheme.colorScheme.primary
@@ -719,7 +658,8 @@ private fun VolumeBoostSection(
                 }
             },
             valueRange = AppPrefs.MIN_VOLUME_BOOST.toFloat()..AppPrefs.MAX_VOLUME_BOOST.toFloat(),
-            steps = 29,
+            steps = 19,
+            onValueChangeFinished = onPercentChangeFinished,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("volume_boost_slider"),
@@ -744,7 +684,10 @@ private fun VolumeBoostSection(
             )
             if (percent != AppPrefs.DEFAULT_VOLUME_BOOST) {
                 TextButton(
-                    onClick = { onPercentChange(AppPrefs.DEFAULT_VOLUME_BOOST) },
+                    onClick = {
+                        onPercentChange(AppPrefs.DEFAULT_VOLUME_BOOST)
+                        onPercentChangeFinished()
+                    },
                     modifier = Modifier.testTag("volume_boost_reset_button"),
                 ) {
                     Text(
@@ -766,23 +709,12 @@ private fun VolumeBoostSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-
-        if (percent > 50) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.setting_volume_high_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 
 @Composable
 private fun SettingsSwitchRow(
-    icon: ImageVector,
+    iconResId: Int,
     title: String,
     description: String,
     checked: Boolean,
@@ -798,7 +730,7 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painterResource(id = iconResId),
             contentDescription = title,
             tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),
@@ -835,7 +767,8 @@ private fun SettingsSwitchRow(
 
 @Composable
 private fun SettingsActionRow(
-    icon: ImageVector,
+    icon: ImageVector? = null,
+    iconResId: Int? = null,
     title: String,
     tint: androidx.compose.ui.graphics.Color,
     testTag: String,
@@ -850,12 +783,21 @@ private fun SettingsActionRow(
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = tint,
-            modifier = Modifier.size(24.dp),
-        )
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        } else if (iconResId != null) {
+            Icon(
+                painter = painterResource(id = iconResId),
+                contentDescription = title,
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = title,
@@ -879,7 +821,7 @@ private fun OfflineOverlay(onRetry: () -> Unit) {
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.WifiOff,
+                painter = painterResource(id = R.drawable.ic_wifi_off),
                 contentDescription = stringResource(R.string.offline_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(48.dp),
